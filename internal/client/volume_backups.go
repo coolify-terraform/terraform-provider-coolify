@@ -12,7 +12,7 @@ import (
 //
 // API requires VolumeBackupsController (PUT/DELETE .../storages/{uuid}/backups),
 // which landed in coollabsio/coolify#10946 and ships in Coolify >= v4.3.0.
-// Not present in git tag v4.2.0 or older stable lines.
+// GET landed on v4.8.0-rc.1. Not present in git tag v4.2.0 or older stable lines.
 type VolumeBackupSchedule struct {
 	UUID               string `json:"uuid"`
 	Message            string `json:"message,omitempty"`
@@ -81,6 +81,26 @@ func (c *Client) UpsertVolumeBackup(ctx context.Context, parentType, parentUUID,
 	}
 	if r.UUID == "" {
 		return nil, fmt.Errorf("setting volume backup for %s %s storage %s: API returned empty UUID", parentType, parentUUID, storageUUID)
+	}
+	return &r, nil
+}
+
+// GetVolumeBackup reads the backup schedule for a storage volume.
+// Coolify >= 4.8.0-rc.1. Older releases have no GET; callers must skip
+// this when SupportsVolumeBackupShow is false. A missing schedule is a
+// 404, which is a NotFoundError.
+func (c *Client) GetVolumeBackup(ctx context.Context, parentType, parentUUID, storageUUID string) (*VolumeBackupSchedule, error) {
+	if err := validateParentType(parentType); err != nil {
+		return nil, fmt.Errorf("reading volume backup for %s %s storage %s: %w", parentType, parentUUID, storageUUID, err)
+	}
+	var r VolumeBackupSchedule
+	path := fmt.Sprintf("/api/v1/%s/%s/storages/%s/backups",
+		parentType, url.PathEscape(parentUUID), url.PathEscape(storageUUID))
+	if err := c.do(ctx, http.MethodGet, path, nil, &r); err != nil {
+		return nil, fmt.Errorf("reading volume backup for %s %s storage %s: %w", parentType, parentUUID, storageUUID, err)
+	}
+	if r.UUID == "" {
+		return nil, fmt.Errorf("reading volume backup for %s %s storage %s: API returned empty UUID", parentType, parentUUID, storageUUID)
 	}
 	return &r, nil
 }

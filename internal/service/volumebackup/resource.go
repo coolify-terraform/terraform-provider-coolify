@@ -517,7 +517,24 @@ func (r *storageBackupResource) Read(ctx context.Context, req resource.ReadReque
 		"resource_type": "coolify_storage_backup", "uuid": state.UUID.ValueString(),
 	})
 
-	// No GET for schedules: verify the storage still exists on the parent.
+	if r.client != nil && r.client.SupportsVolumeBackupShow() {
+		got, err := r.client.GetVolumeBackup(ctx, parentType, parentUUID, state.StorageUUID.ValueString())
+		if err != nil {
+			if client.IsNotFound(err) {
+				resp.State.RemoveResource(ctx)
+				return
+			}
+			resp.Diagnostics.AddError("Error reading storage backup schedule",
+				fmt.Sprintf("%s: %s", scheduleWhere(state.StorageUUID.ValueString(), parentType, parentUUID), err))
+			return
+		}
+		flatten(got, &state)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
+
+	// Coolify before 4.8 has no GET. Verify the storage still exists and
+	// keep the schedule attributes from state.
 	storages, err := r.client.ListStorages(ctx, parentType, parentUUID)
 	if err != nil {
 		if client.IsNotFound(err) {
@@ -542,7 +559,7 @@ func (r *storageBackupResource) Read(ctx context.Context, req resource.ReadReque
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	// Keep schedule attributes from state (API has no GET).
+	// Keep schedule attributes from state. This Coolify version has no GET.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -652,13 +669,15 @@ func (r *storageBackupResource) ImportState(ctx context.Context, req resource.Im
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(parentKey+"_uuid"), parts[1])...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("storage_uuid"), parts[2])...)
-	resp.Diagnostics.AddWarning(
-		"Set schedule fields before the next plan",
-		fmt.Sprintf("Imported %s. Coolify has no GET for this schedule and replaces omitted enabled and retention fields. "+
-			"terraform plan fails until enabled, save_s3, disable_local_backup, stop_during_backup, and every retention attribute are set. "+
-			"timeout and missing_backup_notification_days can stay omitted.",
-			scheduleWhere(parts[2], parentKey, parts[1])),
-	)
+	if r.client == nil || !r.client.SupportsVolumeBackupShow() {
+		resp.Diagnostics.AddWarning(
+			"Set schedule fields before the next plan",
+			fmt.Sprintf("Imported %s. This Coolify version has no GET for the schedule and replaces omitted enabled and retention fields. "+
+				"terraform plan fails until enabled, save_s3, disable_local_backup, stop_during_backup, and every retention attribute are set. "+
+				"timeout and missing_backup_notification_days can stay omitted.",
+				scheduleWhere(parts[2], parentKey, parts[1])),
+		)
+	}
 }
 
 func incompleteScheduleDetail(storageUUID, parentType, parentUUID string, missing []string) string {
