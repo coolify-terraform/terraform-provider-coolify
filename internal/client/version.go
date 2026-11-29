@@ -126,6 +126,20 @@ var ApplicationSettingsV47WriteJSONKeys = []string{
 	"gitea_app_uuid",
 }
 
+// ApplicationSettingsV48WriteJSONKeys lists application PATCH JSON keys
+// accepted only on Coolify >= v4.8.0. An empty provider version withholds
+// them: SupportsCoolify48 is false when the version is unknown.
+var ApplicationSettingsV48WriteJSONKeys = []string{
+	"replicas",
+	"load_balancer_strategy",
+	"is_sticky_session_enabled",
+	"sticky_session_cookie_name",
+	"sticky_session_max_age",
+	"is_pr_deployments_public_approval_required",
+	"use_production_values_in_previews",
+	"ip_allowlist",
+}
+
 // ApplicationSettingsAheadOfPinWriteJSONKeys are public application write
 // keys that exist on Coolify main after tag v4.4.6. That tag and main both
 // report version 4.4.6, so a version check cannot tell them apart. Callers

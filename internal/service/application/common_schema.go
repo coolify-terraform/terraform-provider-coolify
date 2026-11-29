@@ -664,7 +664,72 @@ func applicationSettingAttrs() map[string]schema.Attribute {
 	for k, v := range applicationSettingAttrsV47() {
 		attrs[k] = v
 	}
+	for k, v := range applicationSettingAttrsV48() {
+		attrs[k] = v
+	}
 	return attrs
+}
+
+// applicationSettingAttrsV48 is the Coolify >= v4.8.0 write set. No Default:
+// older servers reject the keys, and a default would send them after import.
+func applicationSettingAttrsV48() map[string]schema.Attribute {
+	const needs48 = "Requires Coolify >= v4.8.0. On older instances the provider keeps the value in state and does not send it."
+	return map[string]schema.Attribute{
+		"replicas": schema.Int64Attribute{
+			MarkdownDescription: "Number of containers on one server, from 1 to 20. Docker Compose does not use this. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:          []validator.Int64{int64validator.Between(1, 20)},
+		},
+		"load_balancer_strategy": schema.StringAttribute{
+			MarkdownDescription: "How the proxy picks a replica. One of round_robin, least_connections, least_time, or client_ip. Docker Compose does not use this. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			Validators:          []validator.String{stringvalidator.OneOf("round_robin", "least_connections", "least_time", "client_ip")},
+		},
+		"is_sticky_session_enabled": schema.BoolAttribute{
+			MarkdownDescription: "Keep a visitor on one replica with a cookie. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"sticky_session_cookie_name": schema.StringAttribute{
+			MarkdownDescription: "Name of the sticky session cookie. Lowercase letters, digits, hyphen, and underscore, starting with a letter, at most 64 characters. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			Validators: []validator.String{
+				stringvalidator.RegexMatches(regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`), "must start with a lowercase letter and contain only lowercase letters, digits, hyphens, and underscores"),
+			},
+		},
+		"sticky_session_max_age": schema.Int64Attribute{
+			MarkdownDescription: "Seconds the sticky session cookie lasts, from 60 to 31536000. Coolify treats a JSON null as a cookie that lasts until the browser closes. Omitting this attribute keeps the stored value. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:          []validator.Int64{int64validator.Between(60, 31536000)},
+		},
+		"is_pr_deployments_public_approval_required": schema.BoolAttribute{
+			MarkdownDescription: "With public pull request deployments, each commit of a pull request from a fork waits for an admin to approve it. Set to false to deploy fork pull requests without approval. Coolify's stored default is true. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"use_production_values_in_previews": schema.BoolAttribute{
+			MarkdownDescription: "Copy the value of a new production environment variable to its preview copy. When false, the preview copy is empty. Coolify's stored default is true. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"ip_allowlist": schema.StringAttribute{
+			MarkdownDescription: "Comma-separated IP addresses or CIDR ranges allowed to reach the application through the proxy. An empty string allows everyone. " + needs48,
+			Optional:            true,
+			Computed:            true,
+			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		},
+	}
 }
 
 // applicationSettingAttrsV451 is the Coolify >= v4.5.1 write set. No Default:

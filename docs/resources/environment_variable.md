@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages an environment variable on a Coolify application, service, or database.
   ~> Note: Each instance requires a List API call to read because the Coolify API does not provide a singular GET endpoint for environment variables. Large numbers of these resources on a single parent resource may cause slower plan/apply times due to this API limitation.
-  is_build and is_runtime are application-only (Coolify is_buildtime / is_runtime). is_literal, is_multiline, and comment are supported for applications, services, and databases.
+  is_build and is_runtime are application-only (Coolify is_buildtime / is_runtime). is_literal, is_multiline, and comment are supported for applications, services, and databases. compose_services and copy_value_to_preview require Coolify >= v4.8.0 and an application.
 ---
 
 # coolify_environment_variable (Resource)
@@ -14,7 +14,7 @@ Manages an environment variable on a Coolify application, service, or database.
 
 ~> **Note:** Each instance requires a List API call to read because the Coolify API does not provide a singular GET endpoint for environment variables. Large numbers of these resources on a single parent resource may cause slower plan/apply times due to this API limitation.
 
-`is_build` and `is_runtime` are **application-only** (Coolify `is_buildtime` / `is_runtime`). `is_literal`, `is_multiline`, and `comment` are supported for applications, services, and databases.
+`is_build` and `is_runtime` are **application-only** (Coolify `is_buildtime` / `is_runtime`). `is_literal`, `is_multiline`, and `comment` are supported for applications, services, and databases. `compose_services` and `copy_value_to_preview` require Coolify >= v4.8.0 and an application.
 
 ## Example Usage
 
@@ -66,6 +66,8 @@ resource "coolify_environment_variable" "db_log_level" {
 
 - `application_uuid` (String) The UUID of the application to set the variable on. Exactly one of `application_uuid`, `service_uuid`, or `database_uuid` must be provided. Changing this forces a new resource.
 - `comment` (String) Optional human-readable comment for the environment variable (max 256 characters on Coolify).
+- `compose_services` (List of String) Docker Compose services that receive this variable. An empty list means every service. Only for application environment variables. Requires Coolify >= v4.8.0. On older instances the provider keeps the value in state and does not send it.
+- `copy_value_to_preview` (Boolean) Only for a new production application variable. False leaves the preview copy empty. True or omitted uses the application's use_production_values_in_previews setting. Not sent on update. Requires Coolify >= v4.8.0. The API does not return this value.
 - `database_uuid` (String) The UUID of the database to set the variable on. Exactly one of `application_uuid`, `service_uuid`, or `database_uuid` must be provided. Changing this forces a new resource.
 - `is_build` (Boolean) Whether this variable is available at build time (Coolify `is_buildtime`). Supported only for application-scoped environment variables. If omitted during create, Coolify defaults application env vars to `true`.
 - `is_literal` (Boolean) Whether the value is treated as a literal (no Coolify escaping/expansion). Defaults to `false` when omitted on create.

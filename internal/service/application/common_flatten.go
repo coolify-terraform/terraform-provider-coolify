@@ -661,6 +661,7 @@ func hasNonDefaultAppExtendedFields(f commonAppFields) bool {
 		flex.BoolPtrNonDefault(f.IsAutoCancelQueuedDeploymentsEnabled, true) ||
 		flex.BoolPtrNonDefault(f.IsAutoCancelBuildingDeploymentsEnabled, false) ||
 		flex.BoolPtrNonDefault(f.IsImageScanEnabled, true) ||
+		coolify48Configured(f) ||
 		listPtrConfigured(f.NoindexDomains) ||
 		flex.BoolPtrNonDefault(f.ForceDomainOverride, false) ||
 		// String overrides
@@ -672,6 +673,47 @@ func hasNonDefaultAppExtendedFields(f commonAppFields) bool {
 
 // listPtrConfigured reports whether a List pointer is set (non-null, non-unknown).
 // Empty lists count as configured so post-create can clear noindex_domains.
+func coolify48Configured(f commonAppFields) bool {
+	configuredString := func(v *types.String) bool {
+		return v != nil && !v.IsNull() && !v.IsUnknown()
+	}
+	configuredInt := func(v *types.Int64) bool {
+		return v != nil && !v.IsNull() && !v.IsUnknown()
+	}
+	configuredBool := func(v *types.Bool) bool {
+		return v != nil && !v.IsNull() && !v.IsUnknown()
+	}
+	return configuredInt(f.Replicas) ||
+		configuredString(f.LoadBalancerStrategy) ||
+		configuredBool(f.IsStickySessionEnabled) ||
+		configuredString(f.StickySessionCookieName) ||
+		configuredInt(f.StickySessionMaxAge) ||
+		configuredBool(f.IsPRDeploymentsPublicApprovalRequired) ||
+		configuredBool(f.UseProductionValuesInPreviews) ||
+		configuredString(f.IPAllowlist)
+}
+
+func setCoolify48PostCreate(input *client.UpdateApplicationInput, f commonAppFields, safeBool func(*types.Bool) types.Bool, safeInt func(*types.Int64) types.Int64) {
+	if f.Replicas != nil {
+		flex.SetInt64Ptr(&input.Replicas, safeInt(f.Replicas))
+	}
+	if f.StickySessionMaxAge != nil {
+		flex.SetInt64Ptr(&input.StickySessionMaxAge, safeInt(f.StickySessionMaxAge))
+	}
+	if f.LoadBalancerStrategy != nil {
+		flex.SetStrPtr(&input.LoadBalancerStrategy, *f.LoadBalancerStrategy)
+	}
+	if f.StickySessionCookieName != nil {
+		flex.SetStrPtr(&input.StickySessionCookieName, *f.StickySessionCookieName)
+	}
+	if f.IPAllowlist != nil {
+		flex.SetStrPtr(&input.IPAllowlist, *f.IPAllowlist)
+	}
+	flex.SetBoolPtr(&input.IsStickySessionEnabled, safeBool(f.IsStickySessionEnabled))
+	flex.SetBoolPtr(&input.IsPRDeploymentsPublicApprovalRequired, safeBool(f.IsPRDeploymentsPublicApprovalRequired))
+	flex.SetBoolPtr(&input.UseProductionValuesInPreviews, safeBool(f.UseProductionValuesInPreviews))
+}
+
 func listPtrConfigured(v *types.List) bool {
 	return v != nil && !v.IsNull() && !v.IsUnknown()
 }
@@ -816,6 +858,11 @@ func postCreatePatchExtendedFields(ctx context.Context, c *client.Client, uuid s
 			map[string]interface{}{"uuid": uuid})
 		return
 	}
+	if !c.SupportsCoolify48() && input.HasOnlyApplicationSettingsV48() {
+		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.8.0 write fields, unsupported on this Coolify version",
+			map[string]interface{}{"uuid": uuid})
+		return
+	}
 	tflog.Debug(ctx, "patching extended fields after create", map[string]interface{}{"uuid": uuid})
 	if _, err := c.UpdateApplication(ctx, uuid, input); err != nil {
 		hint := annotateDockerComposeDomainsError(err)
@@ -914,6 +961,53 @@ func flattenCoolify47ApplicationSettings(app *client.Application, f commonAppFie
 	}
 }
 
+func flattenCoolify48ApplicationSettings(app *client.Application, f commonAppFields) {
+	if !keepConfiguredInt(f.WithholdCoolify48, f.Replicas) {
+		setInt64IfPresent(f.Replicas, app.Replicas)
+	}
+	flattenOptionalAPIString(f.WithholdCoolify48, f.LoadBalancerStrategy, app.LoadBalancerStrategy)
+	if !keepConfiguredBool(f.WithholdCoolify48, f.IsStickySessionEnabled) {
+		setBoolIfPresent(f.IsStickySessionEnabled, app.IsStickySessionEnabled)
+	}
+	flattenOptionalAPIString(f.WithholdCoolify48, f.StickySessionCookieName, app.StickySessionCookieName)
+	if !keepConfiguredInt(f.WithholdCoolify48, f.StickySessionMaxAge) {
+		setInt64IfPresent(f.StickySessionMaxAge, app.StickySessionMaxAge)
+	}
+	if !keepConfiguredBool(f.WithholdCoolify48, f.IsPRDeploymentsPublicApprovalRequired) {
+		setBoolIfPresent(f.IsPRDeploymentsPublicApprovalRequired, app.IsPRDeploymentsPublicApprovalRequired)
+	}
+	if !keepConfiguredBool(f.WithholdCoolify48, f.UseProductionValuesInPreviews) {
+		setBoolIfPresent(f.UseProductionValuesInPreviews, app.UseProductionValuesInPreviews)
+	}
+	flattenIPAllowlist(f.WithholdCoolify48, f.IPAllowlist, app.IPAllowlist)
+}
+
+func flattenOptionalAPIString(withhold bool, dst *types.String, api *string) {
+	if keepConfiguredString(withhold, dst) {
+		return
+	}
+	if api != nil && *api != "" {
+		setStringIfPresent(dst, *api)
+		return
+	}
+	if dst != nil && dst.IsUnknown() {
+		*dst = types.StringNull()
+	}
+}
+
+func flattenIPAllowlist(withhold bool, dst *types.String, api *string) {
+	if keepConfiguredString(withhold, dst) || dst == nil {
+		return
+	}
+	if api != nil {
+		*dst = types.StringValue(*api)
+		return
+	}
+	if dst.IsUnknown() {
+		*dst = types.StringNull()
+	}
+}
+
 func flattenApplicationSettingFields(app *client.Application, f commonAppFields) {
 	setBoolDefault(f.IsGitSubmodulesEnabled, app.IsGitSubmodulesEnabled, true)
 	setBoolDefault(f.IsGitLfsEnabled, app.IsGitLfsEnabled, true)
@@ -964,6 +1058,7 @@ func flattenApplicationSettingFields(app *client.Application, f commonAppFields)
 		setBoolIfPresent(f.IsContainerLabelReadonlyEnabled, app.IsContainerLabelReadonlyEnabled)
 	}
 	flattenCoolify47ApplicationSettings(app, f)
+	flattenCoolify48ApplicationSettings(app, f)
 	if !keepConfiguredString(f.WithholdCoolify46, f.GitHTTPSUsername) {
 		if app.GitHTTPSUsername != nil && *app.GitHTTPSUsername != "" {
 			setStringIfPresent(f.GitHTTPSUsername, *app.GitHTTPSUsername)
@@ -988,9 +1083,15 @@ func noteCoolifyVersion(f *commonAppFields, c *client.Client) {
 	f.WithholdCoolify451 = c != nil && !c.SupportsCoolify451()
 	f.WithholdCoolify46 = c != nil && !c.SupportsCoolify46()
 	f.WithholdCoolify47 = c != nil && !c.SupportsCoolify47()
+	// Empty version withholds 4.8 keys. A nil client is the newest behaviour.
+	f.WithholdCoolify48 = c != nil && !c.SupportsCoolify48()
 }
 
 func keepConfiguredBool(withhold bool, v *types.Bool) bool {
+	return withhold && v != nil && !v.IsNull() && !v.IsUnknown()
+}
+
+func keepConfiguredInt(withhold bool, v *types.Int64) bool {
 	return withhold && v != nil && !v.IsNull() && !v.IsUnknown()
 }
 
@@ -1152,6 +1253,7 @@ func addApplicationSettingUpdateFields(plan, state commonAppFields, input *clien
 	setBoolDiff(&input.IsAutoCancelQueuedDeploymentsEnabled, plan.IsAutoCancelQueuedDeploymentsEnabled, state.IsAutoCancelQueuedDeploymentsEnabled)
 	setBoolDiff(&input.IsAutoCancelBuildingDeploymentsEnabled, plan.IsAutoCancelBuildingDeploymentsEnabled, state.IsAutoCancelBuildingDeploymentsEnabled)
 	setBoolDiff(&input.IsImageScanEnabled, plan.IsImageScanEnabled, state.IsImageScanEnabled)
+	addCoolify48UpdateFields(plan, state, input, setBoolDiff, setStrDiff)
 	if plan.NoindexDomains != nil && state.NoindexDomains != nil && !plan.NoindexDomains.Equal(*state.NoindexDomains) {
 		if plan.NoindexDomains.IsNull() {
 			empty := []string{}
@@ -1160,6 +1262,21 @@ func addApplicationSettingUpdateFields(plan, state commonAppFields, input *clien
 			list := stringListFromTypes(*plan.NoindexDomains)
 			input.NoindexDomains = &list
 		}
+	}
+}
+
+func addCoolify48UpdateFields(plan, state commonAppFields, input *client.UpdateApplicationInput, setBoolDiff func(dst **bool, p, s *types.Bool), setStrDiff func(dst **string, p, s *types.String)) {
+	setBoolDiff(&input.IsStickySessionEnabled, plan.IsStickySessionEnabled, state.IsStickySessionEnabled)
+	setBoolDiff(&input.IsPRDeploymentsPublicApprovalRequired, plan.IsPRDeploymentsPublicApprovalRequired, state.IsPRDeploymentsPublicApprovalRequired)
+	setBoolDiff(&input.UseProductionValuesInPreviews, plan.UseProductionValuesInPreviews, state.UseProductionValuesInPreviews)
+	setStrDiff(&input.LoadBalancerStrategy, plan.LoadBalancerStrategy, state.LoadBalancerStrategy)
+	setStrDiff(&input.StickySessionCookieName, plan.StickySessionCookieName, state.StickySessionCookieName)
+	setStrDiff(&input.IPAllowlist, plan.IPAllowlist, state.IPAllowlist)
+	if plan.Replicas != nil && state.Replicas != nil {
+		input.Replicas = flex.Int64IfChanged(*plan.Replicas, *state.Replicas)
+	}
+	if plan.StickySessionMaxAge != nil && state.StickySessionMaxAge != nil {
+		input.StickySessionMaxAge = flex.Int64IfChanged(*plan.StickySessionMaxAge, *state.StickySessionMaxAge)
 	}
 }
 
@@ -1233,6 +1350,7 @@ func setApplicationSettingPostCreate(input *client.UpdateApplicationInput, f com
 	flex.SetBoolPtr(&input.IsAutoCancelQueuedDeploymentsEnabled, safeBool(f.IsAutoCancelQueuedDeploymentsEnabled))
 	flex.SetBoolPtr(&input.IsAutoCancelBuildingDeploymentsEnabled, safeBool(f.IsAutoCancelBuildingDeploymentsEnabled))
 	flex.SetBoolPtr(&input.IsImageScanEnabled, safeBool(f.IsImageScanEnabled))
+	setCoolify48PostCreate(input, f, safeBool, safeInt)
 	if listPtrConfigured(f.NoindexDomains) {
 		list := stringListFromTypes(*f.NoindexDomains)
 		input.NoindexDomains = &list
