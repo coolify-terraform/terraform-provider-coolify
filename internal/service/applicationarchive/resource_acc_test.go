@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -41,16 +41,23 @@ resource "coolify_application_archive" "test" {
 			Config: created,
 			Check:  resource.TestCheckResourceAttrSet("coolify_application_archive.test", "uuid"),
 		}, {
-			// Coolify preview returns HTTP 500 from POST /applications/{uuid}/archive
-			// after the upload is accepted. The provider surfaces that status.
 			Config: created + fmt.Sprintf(`
 resource "coolify_application_archive_deploy" "test" {
   application_uuid = coolify_application_archive.test.uuid
   archive_path     = %q
 }
 `, archivePath),
-			ExpectError: regexp.MustCompile(`(?s)expected status 201, got 500`),
+			Check: resource.TestCheckResourceAttrSet("coolify_application_archive_deploy.test", "deployment_uuid"),
 		}},
+		// Coolify preview returns HTTP 500 after the upload is accepted (#1118).
+		// A 201 still has to set deployment_uuid. Do not ExpectError the 500:
+		// that fails the day the API succeeds.
+		ErrorCheck: func(err error) error {
+			if err != nil && strings.Contains(err.Error(), "deploying static archive") && strings.Contains(err.Error(), "got 500") {
+				t.Skip("Coolify preview returns HTTP 500 from POST /applications/{uuid}/archive (#1118)")
+			}
+			return err
+		},
 	})
 }
 
