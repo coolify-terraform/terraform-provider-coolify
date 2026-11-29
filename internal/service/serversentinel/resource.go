@@ -47,6 +47,11 @@ type model struct {
 	GeoIPRefreshDays                  types.Int64  `tfsdk:"geoip_refresh_days"`
 	GeoIPMaxMindLicenseKey            types.String `tfsdk:"geoip_maxmind_license_key"`
 	TrafficIPMode                     types.String `tfsdk:"traffic_ip_mode"`
+	IsSentinelPullEnabled             types.Bool   `tfsdk:"is_sentinel_pull_enabled"`
+	IsContainerLogArchiveEnabled      types.Bool   `tfsdk:"is_container_log_archive_enabled"`
+	LogArchiveMaxFileMB               types.Int64  `tfsdk:"log_archive_max_file_mb"`
+	LogArchiveMaxTotalMB              types.Int64  `tfsdk:"log_archive_max_total_mb"`
+	LogArchiveRetentionDays           types.Int64  `tfsdk:"log_archive_retention_days"`
 }
 
 func NewResource() resource.Resource { return &res{} }
@@ -57,112 +62,156 @@ func (r *res) Metadata(_ context.Context, req resource.MetadataRequest, resp *re
 
 func (r *res) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.",
-		Attributes: map[string]schema.Attribute{
-			"server_uuid": schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}, Validators: []validator.String{validate.UUID()}},
-			"is_sentinel_enabled": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Whether Sentinel is enabled. Coolify tip after 2026-09-15 " +
-					"treats Sentinel as mandatory on regular servers, so PATCH extra-key 422s " +
-					"this field (GET remains). Writable on Coolify 4.3.x before that change. " +
-					"An omitted value keeps the last applied value.",
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"is_metrics_enabled": schema.BoolAttribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"is_sentinel_debug_enabled": schema.BoolAttribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"sentinel_token": schema.StringAttribute{
-				Optional:            true,
-				Sensitive:           true,
-				MarkdownDescription: "Sentinel agent token. Preserved on refresh when GET omits it. After import, keep the token in configuration; GET typically hides it so import cannot seed state.",
-			},
-			"sentinel_metrics_refresh_rate_seconds": schema.Int64Attribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
-			"sentinel_metrics_history_days": schema.Int64Attribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
-			"sentinel_push_interval_seconds": schema.Int64Attribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
-			"sentinel_custom_url": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Custom Sentinel push URL. Writable on GET/PATCH `/servers/{uuid}/sentinel` " +
-					"(unlike the read-only copy on `coolify_server`). Max 255 characters. " +
-					"Seeded from GET when Coolify returns a non-empty value; keep it in configuration " +
-					"after import if GET still omits it.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-			},
-			"traffic_topn": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "How many top talkers Sentinel stores for traffic analytics. Coolify default is `50`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-				Validators:    []validator.Int64{int64validator.AtLeast(1)},
-			},
-			"traffic_sample_threshold": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Minimum bytes before a flow is sampled. Coolify default is `0`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-				Validators:    []validator.Int64{int64validator.AtLeast(0)},
-			},
-			"traffic_retention_1h_days": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Days to retain 1-hour traffic buckets. Coolify default is `30`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-				Validators:    []validator.Int64{int64validator.AtLeast(1)},
-			},
-			"traffic_retention_1d_days": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Days to retain 1-day traffic buckets. Coolify default is `395`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-				Validators:    []validator.Int64{int64validator.AtLeast(1)},
-			},
-			"is_geoip_enabled": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "Whether GeoIP lookup is enabled for Sentinel traffic. Coolify default is `true`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
-			},
-			"geoip_refresh_days": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				MarkdownDescription: "How often Sentinel refreshes the GeoIP database, in days. Coolify default is `30`. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-				Validators:    []validator.Int64{int64validator.AtLeast(1)},
-			},
-			"geoip_maxmind_license_key": schema.StringAttribute{
-				Optional:  true,
-				Sensitive: true,
-				MarkdownDescription: "MaxMind license key for GeoIP database downloads. Preserved on refresh when GET omits it. " +
-					"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write. " +
-					"After import, keep the key in configuration; GET typically hides it unless the token has read:sensitive.",
-			},
-			"traffic_ip_mode": trafficIPModeAttribute(),
+		MarkdownDescription: "Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.",
+		Attributes:          sentinelAttributes(),
+	}
+}
+
+func sentinelAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"server_uuid": schema.StringAttribute{Required: true, PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}, Validators: []validator.String{validate.UUID()}},
+		"is_sentinel_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Whether Sentinel is enabled. Coolify tip after 2026-09-15 " +
+				"treats Sentinel as mandatory on regular servers, so PATCH extra-key 422s " +
+				"this field (GET remains). Writable on Coolify 4.3.x before that change. " +
+				"An omitted value keeps the last applied value.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"is_metrics_enabled": schema.BoolAttribute{
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"is_sentinel_debug_enabled": schema.BoolAttribute{
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"sentinel_token": schema.StringAttribute{
+			Optional:            true,
+			Sensitive:           true,
+			MarkdownDescription: "Sentinel agent token. Preserved on refresh when GET omits it. After import, keep the token in configuration; GET typically hides it so import cannot seed state.",
+		},
+		"sentinel_metrics_refresh_rate_seconds": schema.Int64Attribute{
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+		},
+		"sentinel_metrics_history_days": schema.Int64Attribute{
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+		},
+		"sentinel_push_interval_seconds": schema.Int64Attribute{
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+		},
+		"sentinel_custom_url": schema.StringAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Custom Sentinel push URL. Writable on GET/PATCH `/servers/{uuid}/sentinel` " +
+				"(unlike the read-only copy on `coolify_server`). Max 255 characters. " +
+				"Seeded from GET when Coolify returns a non-empty value; keep it in configuration " +
+				"after import if GET still omits it.",
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		},
+		"traffic_topn": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "How many top talkers Sentinel stores for traffic analytics. Coolify default is `50`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.AtLeast(1)},
+		},
+		"traffic_sample_threshold": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Minimum bytes before a flow is sampled. Coolify default is `0`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.AtLeast(0)},
+		},
+		"traffic_retention_1h_days": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Days to retain 1-hour traffic buckets. Coolify default is `30`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.AtLeast(1)},
+		},
+		"traffic_retention_1d_days": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Days to retain 1-day traffic buckets. Coolify default is `395`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.AtLeast(1)},
+		},
+		"is_geoip_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Whether GeoIP lookup is enabled for Sentinel traffic. Coolify default is `true`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"geoip_refresh_days": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "How often Sentinel refreshes the GeoIP database, in days. Coolify default is `30`. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.AtLeast(1)},
+		},
+		"geoip_maxmind_license_key": schema.StringAttribute{
+			Optional:  true,
+			Sensitive: true,
+			MarkdownDescription: "MaxMind license key for GeoIP database downloads. Preserved on refresh when GET omits it. " +
+				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write. " +
+				"After import, keep the key in configuration; GET typically hides it unless the token has read:sensitive.",
+		},
+		"traffic_ip_mode": trafficIPModeAttribute(),
+		"is_sentinel_pull_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Coolify reads Sentinel reports over SSH instead of Sentinel pushing them. " +
+				"Use it when the server cannot reach Coolify. Coolify's stored default is false. Changing it restarts Sentinel. " +
+				"Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"is_container_log_archive_enabled": schema.BoolAttribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Keep logs of Coolify-managed containers after the container is removed. " +
+				"Coolify's stored default is true. Size and retention limits need Sentinel 1.1.8 or later. Changing it restarts Sentinel. " +
+				"Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		},
+		"log_archive_max_file_mb": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Size in MB at which one archive file is rotated. One rotated file is kept. Integer from 1 to 1024. " +
+				"Coolify's stored default is 10. Requires Coolify >= v4.8.0.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.Between(1, 1024)},
+		},
+		"log_archive_max_total_mb": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Total archive size in MB. Sentinel deletes the oldest files above it. Integer from 1 to 102400. " +
+				"Coolify's stored default is 1024. Requires Coolify >= v4.8.0.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.Between(1, 102400)},
+		},
+		"log_archive_retention_days": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			MarkdownDescription: "Sentinel deletes archive files that were not written for this many days. Integer from 1 to 365. " +
+				"Coolify's stored default is 7. Requires Coolify >= v4.8.0.",
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.Between(1, 365)},
 		},
 	}
 }
@@ -230,6 +279,11 @@ func toInput(m model) client.ServerSentinel {
 	if !m.TrafficIPMode.IsNull() && !m.TrafficIPMode.IsUnknown() && m.TrafficIPMode.ValueString() != "" {
 		in.TrafficIPMode = m.TrafficIPMode.ValueString()
 	}
+	in.IsSentinelPullEnabled = flex.BoolValueOrNull(m.IsSentinelPullEnabled)
+	in.IsContainerLogArchiveEnabled = flex.BoolValueOrNull(m.IsContainerLogArchiveEnabled)
+	in.LogArchiveMaxFileMB = flex.Int64PtrFromFramework(m.LogArchiveMaxFileMB)
+	in.LogArchiveMaxTotalMB = flex.Int64PtrFromFramework(m.LogArchiveMaxTotalMB)
+	in.LogArchiveRetentionDays = flex.Int64PtrFromFramework(m.LogArchiveRetentionDays)
 	return in
 }
 
@@ -286,6 +340,19 @@ func flatten(s *client.ServerSentinel, m *model) {
 		m.GeoIPMaxMindLicenseKey = types.StringValue(s.GeoIPMaxMindLicenseKey)
 	}
 	flattenStringKeep(s.TrafficIPMode, &m.TrafficIPMode)
+	flattenBoolKeep(s.IsSentinelPullEnabled, &m.IsSentinelPullEnabled)
+	flattenBoolKeep(s.IsContainerLogArchiveEnabled, &m.IsContainerLogArchiveEnabled)
+	flattenInt64(s.LogArchiveMaxFileMB, &m.LogArchiveMaxFileMB)
+	flattenInt64(s.LogArchiveMaxTotalMB, &m.LogArchiveMaxTotalMB)
+	flattenInt64(s.LogArchiveRetentionDays, &m.LogArchiveRetentionDays)
+}
+
+func flattenBoolKeep(src *bool, dst *types.Bool) {
+	if src != nil {
+		*dst = types.BoolValue(*src)
+	} else if dst.IsUnknown() {
+		*dst = types.BoolNull()
+	}
 }
 
 func flattenStringKeep(src string, dst *types.String) {
@@ -294,6 +361,37 @@ func flattenStringKeep(src string, dst *types.String) {
 	} else if dst.IsUnknown() {
 		*dst = types.StringNull()
 	}
+}
+
+func sentinelCoolify48Configured(plan model) bool {
+	return boolConfigured(plan.IsSentinelPullEnabled) ||
+		boolConfigured(plan.IsContainerLogArchiveEnabled) ||
+		intConfigured(plan.LogArchiveMaxFileMB) ||
+		intConfigured(plan.LogArchiveMaxTotalMB) ||
+		intConfigured(plan.LogArchiveRetentionDays)
+}
+
+func boolConfigured(v types.Bool) bool {
+	return !v.IsNull() && !v.IsUnknown()
+}
+
+func intConfigured(v types.Int64) bool {
+	return !v.IsNull() && !v.IsUnknown()
+}
+
+func rejectSentinelCoolify48(c *client.Client, plan model, diags *diag.Diagnostics) bool {
+	if diags == nil || !sentinelCoolify48Configured(plan) || (c != nil && c.SupportsCoolify48()) {
+		return false
+	}
+	ver := "unknown"
+	if c != nil && c.CoolifyVersion != "" {
+		ver = c.CoolifyVersion
+	}
+	diags.AddError(
+		"Coolify version cannot set Sentinel pull or log archive",
+		fmt.Sprintf("This Coolify instance (%s) does not accept is_sentinel_pull_enabled, is_container_log_archive_enabled, or the log_archive_* attributes (added in Coolify v4.8.0). Remove them, or upgrade Coolify.", ver),
+	)
+	return true
 }
 
 func warnUnsupportedTrafficIPMode(c *client.Client, plan model, diags *diag.Diagnostics) {
@@ -333,6 +431,9 @@ func (r *res) Create(ctx context.Context, req resource.CreateRequest, resp *reso
 		return
 	}
 	warnUnsupportedTrafficIPMode(r.client, plan, &resp.Diagnostics)
+	if rejectSentinelCoolify48(r.client, plan, &resp.Diagnostics) {
+		return
+	}
 	got, err := r.client.UpdateServerSentinel(ctx, plan.ServerUUID.ValueString(), toInput(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error applying Sentinel settings", err.Error())
@@ -376,6 +477,9 @@ func (r *res) Update(ctx context.Context, req resource.UpdateRequest, resp *reso
 		return
 	}
 	warnUnsupportedTrafficIPMode(r.client, plan, &resp.Diagnostics)
+	if rejectSentinelCoolify48(r.client, plan, &resp.Diagnostics) {
+		return
+	}
 	got, err := r.client.UpdateServerSentinel(ctx, plan.ServerUUID.ValueString(), toInput(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Sentinel settings", err.Error())

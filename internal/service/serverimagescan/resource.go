@@ -38,6 +38,7 @@ type model struct {
 	ImageScanSyftTimeout  types.Int64   `tfsdk:"image_scan_syft_timeout"`
 	ImageScanGrypeTimeout types.Int64   `tfsdk:"image_scan_grype_timeout"`
 	ImageScanCPUs         types.Float64 `tfsdk:"image_scan_cpus"`
+	ImageRescanDays       types.Int64   `tfsdk:"image_rescan_days"`
 	ScannerState          types.String  `tfsdk:"scanner_state"`
 	ScannerFailedStep     types.String  `tfsdk:"scanner_failed_step"`
 	ScannerBuiltAt        types.String  `tfsdk:"scanner_built_at"`
@@ -55,6 +56,7 @@ func (r *res) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource
 		MarkdownDescription: "Manages image vulnerability scanning for one Coolify server (`GET`/`PATCH /servers/{uuid}/image-scanning`). " +
 			"Requires Coolify >= v4.7.0. Turning scanning on prepares the scanner on the server in the background. " +
 			"Memory requires Coolify >= v4.7.2. CPU and Syft/Grype time limits require Coolify >= v4.7.3. " +
+			"Rescan frequency requires Coolify >= v4.8.0. " +
 			"Destroy turns scanning off. The scanner state fields are read-only.",
 		Attributes: imageScanAttrs(),
 	}
@@ -120,6 +122,15 @@ func imageScanAttrs() map[string]schema.Attribute {
 			Computed:            true,
 			PlanModifiers:       []planmodifier.Float64{float64planmodifier.UseStateForUnknown()},
 			Validators:          []validator.Float64{float64validator.OneOf(0.5, 1, 2, 4)},
+		},
+		"image_rescan_days": schema.Int64Attribute{
+			MarkdownDescription: "Days between rescans of running images and host packages. One of 0, 1, 3, 7, 14, or 30. " +
+				"0 runs no scheduled rescans (deployments and manual scans still scan). Coolify's stored default is 1. " +
+				"Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply. No Terraform default.",
+			Optional:      true,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			Validators:    []validator.Int64{int64validator.OneOf(0, 1, 3, 7, 14, 30)},
 		},
 	}
 	return attrs
@@ -237,6 +248,10 @@ func rejectUnsupportedLimits(diags *diag.Diagnostics, c *client.Client, plan, st
 		diags.AddError("Coolify version cannot set image scan CPU or time limits", limitsVersionDetail(c))
 		rejected = true
 	}
+	if input.ImageRescanDays != nil && !c.SupportsCoolify48() {
+		diags.AddError("Coolify version cannot set image rescan days", rescanVersionDetail(c))
+		rejected = true
+	}
 	return rejected
 }
 
@@ -257,19 +272,21 @@ func scanPatch(plan, state model, updating bool) (client.UpdateServerImageScanni
 		in.ImageScanSyftTimeout = flex.Int64IfChanged(plan.ImageScanSyftTimeout, state.ImageScanSyftTimeout)
 		in.ImageScanGrypeTimeout = flex.Int64IfChanged(plan.ImageScanGrypeTimeout, state.ImageScanGrypeTimeout)
 		in.ImageScanCPUs = flex.Float64IfChanged(plan.ImageScanCPUs, state.ImageScanCPUs)
+		in.ImageRescanDays = flex.Int64IfChanged(plan.ImageRescanDays, state.ImageRescanDays)
 	} else {
 		in.IsImageScanEnabled = flex.BoolValueOrNull(plan.IsImageScanEnabled)
 		in.ImageScanMemoryMB = flex.Int64PtrFromFramework(plan.ImageScanMemoryMB)
 		in.ImageScanSyftTimeout = flex.Int64PtrFromFramework(plan.ImageScanSyftTimeout)
 		in.ImageScanGrypeTimeout = flex.Int64PtrFromFramework(plan.ImageScanGrypeTimeout)
 		in.ImageScanCPUs = flex.Float64IfChanged(plan.ImageScanCPUs, types.Float64Null())
+		in.ImageRescanDays = flex.Int64PtrFromFramework(plan.ImageRescanDays)
 	}
 	send := in.IsImageScanEnabled != nil || patchHasLimits(in)
 	return in, send
 }
 
 func patchHasLimits(in client.UpdateServerImageScanningInput) bool {
-	return in.ImageScanMemoryMB != nil || patchHasRuntimeLimits(in)
+	return in.ImageScanMemoryMB != nil || in.ImageRescanDays != nil || patchHasRuntimeLimits(in)
 }
 
 func patchHasRuntimeLimits(in client.UpdateServerImageScanningInput) bool {
@@ -295,6 +312,7 @@ func flatten(got *client.ServerImageScanning, m *model) {
 	m.ImageScanSyftTimeout = intFromAPI(got.ImageScanSyftTimeout, m.ImageScanSyftTimeout)
 	m.ImageScanGrypeTimeout = intFromAPI(got.ImageScanGrypeTimeout, m.ImageScanGrypeTimeout)
 	m.ImageScanCPUs = floatFromAPI(got.ImageScanCPUs, m.ImageScanCPUs)
+	m.ImageRescanDays = intFromAPI(got.ImageRescanDays, m.ImageRescanDays)
 	m.ScannerState = stringOrNull(got.ScannerState)
 	m.ScannerFailedStep = stringOrNull(got.ScannerFailedStep)
 	m.ScannerBuiltAt = stringOrNull(got.ScannerBuiltAt)
@@ -347,6 +365,11 @@ func memoryVersionDetail(c *client.Client) string {
 func limitsVersionDetail(c *client.Client) string {
 	return fmt.Sprintf("This Coolify instance (%s) does not accept image_scan_cpus, image_scan_syft_timeout, or image_scan_grype_timeout (added in Coolify v4.7.3). "+
 		"Upgrade to Coolify v4.7.3 or later, or remove those attributes.", coolifyVersionLabel(c))
+}
+
+func rescanVersionDetail(c *client.Client) string {
+	return fmt.Sprintf("This Coolify instance (%s) does not accept image_rescan_days (added in Coolify v4.8.0). "+
+		"Upgrade to Coolify v4.8.0 or later, or remove image_rescan_days.", coolifyVersionLabel(c))
 }
 
 func versionDetail(c *client.Client) string {

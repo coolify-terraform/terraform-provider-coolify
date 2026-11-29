@@ -3,12 +3,12 @@
 page_title: "coolify_server_sentinel Resource - coolify"
 subcategory: ""
 description: |-
-  Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH /servers/{uuid}/sentinel). Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
+  Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH /servers/{uuid}/sentinel). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
 ---
 
 # coolify_server_sentinel (Resource)
 
-Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
+Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
 
 ## Example Usage
 
@@ -33,10 +33,15 @@ resource "coolify_server_sentinel" "example" {
 
 - `geoip_maxmind_license_key` (String, Sensitive) MaxMind license key for GeoIP database downloads. Preserved on refresh when GET omits it. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write. After import, keep the key in configuration; GET typically hides it unless the token has read:sensitive.
 - `geoip_refresh_days` (Number) How often Sentinel refreshes the GeoIP database, in days. Coolify default is `30`. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.
+- `is_container_log_archive_enabled` (Boolean) Keep logs of Coolify-managed containers after the container is removed. Coolify's stored default is true. Size and retention limits need Sentinel 1.1.8 or later. Changing it restarts Sentinel. Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply.
 - `is_geoip_enabled` (Boolean) Whether GeoIP lookup is enabled for Sentinel traffic. Coolify default is `true`. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.
 - `is_metrics_enabled` (Boolean)
 - `is_sentinel_debug_enabled` (Boolean)
 - `is_sentinel_enabled` (Boolean) Whether Sentinel is enabled. Coolify tip after 2026-09-15 treats Sentinel as mandatory on regular servers, so PATCH extra-key 422s this field (GET remains). Writable on Coolify 4.3.x before that change. An omitted value keeps the last applied value.
+- `is_sentinel_pull_enabled` (Boolean) Coolify reads Sentinel reports over SSH instead of Sentinel pushing them. Use it when the server cannot reach Coolify. Coolify's stored default is false. Changing it restarts Sentinel. Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply.
+- `log_archive_max_file_mb` (Number) Size in MB at which one archive file is rotated. One rotated file is kept. Integer from 1 to 1024. Coolify's stored default is 10. Requires Coolify >= v4.8.0.
+- `log_archive_max_total_mb` (Number) Total archive size in MB. Sentinel deletes the oldest files above it. Integer from 1 to 102400. Coolify's stored default is 1024. Requires Coolify >= v4.8.0.
+- `log_archive_retention_days` (Number) Sentinel deletes archive files that were not written for this many days. Integer from 1 to 365. Coolify's stored default is 7. Requires Coolify >= v4.8.0.
 - `sentinel_custom_url` (String) Custom Sentinel push URL. Writable on GET/PATCH `/servers/{uuid}/sentinel` (unlike the read-only copy on `coolify_server`). Max 255 characters. Seeded from GET when Coolify returns a non-empty value; keep it in configuration after import if GET still omits it.
 - `sentinel_metrics_history_days` (Number)
 - `sentinel_metrics_refresh_rate_seconds` (Number)

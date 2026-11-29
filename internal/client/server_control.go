@@ -18,6 +18,10 @@ type ServerProxy struct {
 	// Coolify sends null when the default page is in use. Requires >= v4.5.1.
 	// At most 1 MiB (Server::PROXY_ERROR_PAGE_MAX_BYTES).
 	ProxyErrorPage *string `json:"proxy_error_page,omitempty"`
+	// UnknownHostStatus is 404 or 503. Requires Coolify >= v4.8.0.
+	// A missing key on older Coolify stays nil. On v4.8 a missing stored
+	// key reads back as 503 (Server::LEGACY_UNKNOWN_HOST_STATUS).
+	UnknownHostStatus *int64 `json:"unknown_host_status,omitempty"`
 }
 
 type ServerProxyUpdateInput struct {
@@ -29,6 +33,8 @@ type ServerProxyUpdateInput struct {
 	// ProxyErrorPage nil is omitted. A pointer to "" is sent and Coolify
 	// stores null, which restores the default page.
 	ProxyErrorPage *string `json:"proxy_error_page,omitempty"`
+	// UnknownHostStatus is 404 or 503. Nil is omitted. Requires >= v4.8.0.
+	UnknownHostStatus *int64 `json:"unknown_host_status,omitempty"`
 }
 
 type ServerProxyConfigInput struct {
@@ -46,6 +52,13 @@ func (c *Client) GetServerProxy(ctx context.Context, serverUUID string) (*Server
 func (c *Client) UpdateServerProxy(ctx context.Context, serverUUID string, input ServerProxyUpdateInput) (*ServerProxy, error) {
 	if !c.SupportsCoolify451() {
 		input.ProxyErrorPage = nil
+	}
+	if input.UnknownHostStatus != nil && !c.SupportsCoolify48() {
+		ver := "unknown"
+		if c != nil && c.CoolifyVersion != "" {
+			ver = c.CoolifyVersion
+		}
+		return nil, fmt.Errorf("this Coolify instance (%s) does not accept unknown_host_status (added in Coolify v4.8.0)", ver)
 	}
 	var r ServerProxy
 	if err := c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/v1/servers/%s/proxy", url.PathEscape(serverUUID)), input, &r); err != nil {
@@ -151,6 +164,14 @@ type ServerSentinel struct {
 	// TrafficIPMode is Coolify >= v4.4.2 (full, anonymized, off). v4.4.0 and
 	// v4.4.1 accept the other traffic fields and reject this key.
 	TrafficIPMode string `json:"traffic_ip_mode,omitempty"`
+	// Coolify >= v4.8.0. UpdateServerSentinel rejects these when the
+	// instance is older. Pull default is false. Log archive default is true.
+	// File size default is 10 MB, total 1024 MB, retention 7 days.
+	IsSentinelPullEnabled        *bool  `json:"is_sentinel_pull_enabled,omitempty"`
+	IsContainerLogArchiveEnabled *bool  `json:"is_container_log_archive_enabled,omitempty"`
+	LogArchiveMaxFileMB          *int64 `json:"log_archive_max_file_mb,omitempty"`
+	LogArchiveMaxTotalMB         *int64 `json:"log_archive_max_total_mb,omitempty"`
+	LogArchiveRetentionDays      *int64 `json:"log_archive_retention_days,omitempty"`
 }
 
 func (c *Client) GetServerSentinel(ctx context.Context, serverUUID string) (*ServerSentinel, error) {
@@ -185,7 +206,27 @@ func sentinelWriteEmpty(in ServerSentinel) bool {
 		in.IsGeoIPEnabled == nil &&
 		in.GeoIPRefreshDays == nil &&
 		in.GeoIPMaxMindLicenseKey == "" &&
-		in.TrafficIPMode == ""
+		in.TrafficIPMode == "" &&
+		in.IsSentinelPullEnabled == nil &&
+		in.IsContainerLogArchiveEnabled == nil &&
+		in.LogArchiveMaxFileMB == nil &&
+		in.LogArchiveMaxTotalMB == nil &&
+		in.LogArchiveRetentionDays == nil
+}
+
+func (c *Client) rejectSentinelCoolify48(in ServerSentinel) error {
+	if c.SupportsCoolify48() {
+		return nil
+	}
+	if in.IsSentinelPullEnabled == nil && in.IsContainerLogArchiveEnabled == nil &&
+		in.LogArchiveMaxFileMB == nil && in.LogArchiveMaxTotalMB == nil && in.LogArchiveRetentionDays == nil {
+		return nil
+	}
+	ver := "unknown"
+	if c != nil && c.CoolifyVersion != "" {
+		ver = c.CoolifyVersion
+	}
+	return fmt.Errorf("this Coolify instance (%s) does not accept Sentinel pull or container log archive fields (added in Coolify v4.8.0)", ver)
 }
 
 func (s *ServerSentinel) clearTrafficSettings() {
@@ -199,6 +240,9 @@ func (s *ServerSentinel) clearTrafficSettings() {
 }
 
 func (c *Client) UpdateServerSentinel(ctx context.Context, serverUUID string, input ServerSentinel) (*ServerSentinel, error) {
+	if err := c.rejectSentinelCoolify48(input); err != nil {
+		return nil, err
+	}
 	if !c.SupportsSentinelTrafficSettings() {
 		input.clearTrafficSettings()
 	}
