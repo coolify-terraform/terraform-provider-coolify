@@ -18,7 +18,7 @@ func TestAccApplicationPreviewApprovalResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{{
-			ExpectError: regexp.MustCompile(`Preview not found`),
+			ExpectError: regexp.MustCompile(`(?s)Preview\s+not found`),
 			Config: acctest.ConfigProviderBlock() + fmt.Sprintf(`
 resource "coolify_project" "test" { name = %q }
 resource "coolify_application_docker_image" "test" {

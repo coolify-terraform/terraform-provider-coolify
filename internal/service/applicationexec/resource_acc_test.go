@@ -22,7 +22,7 @@ func TestAccApplicationExecResource(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{{
-			ExpectError: regexp.MustCompile(`No running application containers found|Terminal access is disabled`),
+			ExpectError: regexp.MustCompile(`(?s)No running application containers found|Terminal access is disabled|Terminal API\s+is disabled`),
 			Config: acctest.ConfigProviderBlock() + fmt.Sprintf(`
 resource "coolify_project" "test" { name = %q }
 resource "coolify_application_docker_image" "test" {
@@ -48,7 +48,13 @@ func TestAccServerExecResource(t *testing.T) {
 	serverUUID := acctest.AccTestServerUUID(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_, err := acctest.AccTestClient(t).ExecServer(ctx, serverUUID, client.ServerExecInput{Command: "true"})
+	api := acctest.AccTestClient(t)
+	ver, err := api.GetVersion(ctx)
+	if err != nil {
+		t.Fatalf("coolify version: %v", err)
+	}
+	api.CoolifyVersion = ver
+	_, err = api.ExecServer(ctx, serverUUID, client.ServerExecInput{Command: "true"})
 	if err != nil {
 		var apiErr *client.APIStatusError
 		if errors.As(err, &apiErr) && (apiErr.Status == 403 || apiErr.Status == 404) {

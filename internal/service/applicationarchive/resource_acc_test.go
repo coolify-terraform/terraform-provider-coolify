@@ -20,30 +20,33 @@ func TestAccApplicationArchiveResource(t *testing.T) {
 	name := acctest.RandomWithPrefix("tf-acc-archive")
 	dir := t.TempDir()
 	archivePath := filepath.Join(dir, "site.tar.gz")
-	nextPath := filepath.Join(dir, "site-v2.tar.gz")
 	writeArchive(t, archivePath)
-	writeArchive(t, nextPath)
+	// Create the application without an upload. Uploading on create asks
+	// Coolify to queue a deployment in the same request, and that request
+	// returned HTTP 500 on the preview used by CI.
+	created := acctest.ConfigProviderBlock() + fmt.Sprintf(`
+resource "coolify_project" "test" { name = %q }
+resource "coolify_application_archive" "test" {
+  project_uuid        = coolify_project.test.uuid
+  server_uuid         = %q
+  environment_name    = "production"
+  name                = %q
+  autogenerate_domain = false
+}
+`, name, serverUUID, name)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{{
-			Config: acctest.ConfigProviderBlock() + fmt.Sprintf(`
-resource "coolify_project" "test" { name = %q }
-resource "coolify_application_archive" "test" {
-  project_uuid     = coolify_project.test.uuid
-  server_uuid      = %q
-  environment_name = "production"
-  name             = %q
-  archive_path     = %q
-}
+			Config: created,
+			Check:  resource.TestCheckResourceAttrSet("coolify_application_archive.test", "uuid"),
+		}, {
+			Config: created + fmt.Sprintf(`
 resource "coolify_application_archive_deploy" "test" {
   application_uuid = coolify_application_archive.test.uuid
   archive_path     = %q
 }
-`, name, serverUUID, name, archivePath, nextPath),
-			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttrSet("coolify_application_archive.test", "uuid"),
-				resource.TestCheckResourceAttrSet("coolify_application_archive_deploy.test", "deployment_uuid"),
-			),
+`, archivePath),
+			Check: resource.TestCheckResourceAttrSet("coolify_application_archive_deploy.test", "deployment_uuid"),
 		}},
 	})
 }

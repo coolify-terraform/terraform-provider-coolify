@@ -45,6 +45,7 @@ data "coolify_environment_config_export" "test" {
 		}, {
 			ResourceName:            "coolify_project_config_link.test",
 			ImportState:             true,
+			ImportStateIdFunc:       acctest.ImportStateIDFunc("coolify_project_config_link.test", "uuid"),
 			ImportStateVerify:       true,
 			ImportStateVerifyIgnore: []string{"webhook_secret", "webhook_urls"},
 		}},
