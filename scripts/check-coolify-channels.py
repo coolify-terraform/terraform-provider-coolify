@@ -18,8 +18,11 @@ This script compares:
   - tip_version: stable.coolify from Coolify source release.json on the
     default branch (earliest "next line" signal). Older trees that still
     embed the version in config/constants.php remain a fallback.
-  - tip_contract: optional extracted contract from tip vs pin (API field
-    and column-default drift, even when version strings still match)
+  - tip_contract: optional extracted contract from tip vs pin (API field,
+    column-default, route, and response-shape drift)
+  - preview: CDN preview.coolify.version. Nightly Acc boots the preview
+    image. Its API lives on the next branch, which can move while main's
+    stable.coolify stays put. Pass --preview-contract from that extract.
 
 It prints a machine-readable decision and can create/update a GitHub
 issue when the pin lags any of those signals.
@@ -49,6 +52,7 @@ Environment (for --apply / GitHub fetches):
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -95,6 +99,9 @@ class ChannelSnapshot:
     tip_version: str = ""
     tip_contract_diff_count: int = 0
     tip_contract_summary: str = ""
+    preview: str = ""
+    preview_contract_diff_count: int = 0
+    preview_contract_summary: str = ""
 
 
 @dataclass
@@ -110,6 +117,8 @@ class Decision:
     pin_behind_latest_release: bool
     pin_behind_tip_version: bool
     pin_behind_tip_api: bool
+    pin_behind_preview: bool
+    pin_behind_preview_api: bool
     nightly_ahead_of_stable: bool
 
 
@@ -236,6 +245,19 @@ def load_versions_json(data: dict[str, Any]) -> tuple[str, str]:
     return normalize_version(stable), normalize_version(nightly)
 
 
+def load_preview_version(data: dict[str, Any]) -> str:
+    """Read preview.coolify.version from CDN versions.json.
+
+    Nightly Acc boots coollabsio/coolify:preview. That channel is not
+    nightly and is not main's stable.coolify. An empty string means this
+    document has no preview channel.
+    """
+    hit = _collect_channel_versions(data).get("preview")
+    if hit is None:
+        return ""
+    return normalize_version(hit.version)
+
+
 def load_pinned_version(contract_path: Path) -> str:
     with contract_path.open() as f:
         contract = json.load(f)
@@ -247,6 +269,21 @@ def newest_prerelease(tags: list[str]) -> Optional[str]:
     if not tags:
         return None
     return max(tags, key=parse_semver)
+
+
+def extract_contract_module():
+    """Load scripts/extract-contract.py (hyphenated name, not an import)."""
+    cached = getattr(extract_contract_module, "_mod", None)
+    if cached is not None:
+        return cached
+    path = Path(__file__).resolve().parent / "extract-contract.py"
+    spec = importlib.util.spec_from_file_location("extract_contract_surface", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    setattr(extract_contract_module, "_mod", mod)
+    return mod
 
 
 def contract_field_signature(contract: dict[str, Any]) -> dict[str, Any]:
@@ -331,10 +368,16 @@ def diff_contract_signatures(
                     f"~ {name}.{fname} default: {old_d[fname]!r} -> {new_d[fname]!r}"
                 )
 
-    summary = "\n".join(f"  {ln}" for ln in lines[:40])
-    if len(lines) > 40:
-        summary += f"\n  … and {len(lines) - 40} more lines"
-    return changes, summary
+    surface_changes, surface_lines = extract_contract_module().diff_api_surface(pin, tip)
+    changes += surface_changes
+    # Routes and response shapes are the lines a field diff cannot see.
+    # Keep every one of them. Cap only the field and default lines.
+    shown_fields = lines[:40]
+    summary_lines = [f"  {ln}" for ln in surface_lines + shown_fields]
+    omitted = len(lines) - len(shown_fields)
+    if omitted:
+        summary_lines.append(f"  … and {omitted} more field lines")
+    return changes, "\n".join(summary_lines)
 
 
 def encode_state(snap: ChannelSnapshot, checked_at: str = "") -> str:
@@ -346,6 +389,8 @@ def encode_state(snap: ChannelSnapshot, checked_at: str = "") -> str:
         "latest_release": snap.latest_release,
         "tip_version": snap.tip_version,
         "tip_contract_diff_count": snap.tip_contract_diff_count,
+        "preview": snap.preview,
+        "preview_contract_diff_count": snap.preview_contract_diff_count,
     }
     if checked_at:
         payload["checked_at"] = checked_at
@@ -371,6 +416,8 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
     latest = snap.latest_release or "_none_"
     tip_v = snap.tip_version or "_none_"
     tip_diff = snap.tip_contract_diff_count
+    preview_v = snap.preview or "_none_"
+    preview_diff = snap.preview_contract_diff_count
 
     extract_nightly = f"make contract-extract VERSION=v{nightly_v}"
     extract_stable = f"make contract-extract VERSION=v{stable_v}"
@@ -403,16 +450,29 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
 {snap.tip_contract_summary}
 ```
 """
+    preview_block = ""
+    if preview_diff > 0 and snap.preview_contract_summary:
+        preview_block = f"""
+### Preview line API drift vs main ({preview_diff} change(s))
+
+Nightly Acc boots `coollabsio/coolify:preview`. This diff is the `next`
+branch extract against main. Response lines are wrapper-to-list breaks.
+Route lines are new or removed APIs.
+
+```
+{snap.preview_contract_summary}
+```
+"""
 
     steps = [
         f"1. Extract tip (default branch): `{extract_tip}` and diff against pin",
-        f"2. Extract next-line contract: `{extract_nightly}` (and stable `{extract_stable}`)",
+        f"2. Extract preview line: `make contract-extract VERSION=next` (and nightly `{extract_nightly}`, stable `{extract_stable}`)",
         "3. Diff: `scripts/diff-contracts.sh testdata/contracts/coolify-v4.json testdata/contracts/coolify-v"
         + nightly_v
         + ".json`",
         "4. Run `make contract-check` and implement provider changes for new fields/routes",
         "5. Promote pin (`testdata/contracts/coolify-v4.json`) when support is ready; do not wait for stable CDN if nightly/tip already expose the API",
-        "6. When stable, nightly, tip version, and pin align (and tip API drift is zero), the channel job closes this issue automatically",
+        "6. When stable, nightly, preview, tip version, and pin align (and tip and preview API drift are zero), the channel job closes this issue automatically",
     ]
     if extract_pre:
         steps.insert(2, f"2b. Prerelease extract: `{extract_pre}`")
@@ -434,10 +494,12 @@ stable ships.
 | **Pinned contract** (`testdata/contracts/coolify-v4.json`) | `{pin_v}` |
 | **Stable CDN** (`coolify.v4`) | `{stable_v}` |
 | **Nightly CDN** (`coolify.nightly`) | `{nightly_v}` |
+| **Preview CDN** (`coolify.preview`, Nightly Acc image) | `{preview_v}` |
 | **GitHub latest release** (any non-draft) | `{latest}` |
 | **GitHub prerelease (newest)** | {pre_line} |
 | **Source tip version** (`release.json` `stable.coolify` on main) | `{tip_v}` |
 | **Tip contract API drift vs pin** | `{tip_diff}` change(s) |
+| **Preview contract API drift vs main** | `{preview_diff}` change(s) |
 
 ### Why this fired
 
@@ -447,15 +509,18 @@ stable ships.
 
 Early signals (in rough order of lead time):
 
-1. **Source tip version** and **tip contract extract** (API fields on default branch)
-2. **Nightly CDN** version bump
-3. **GitHub prerelease / latest release** tags
-4. **Stable CDN** promotion (users on default installs)
+1. **Preview CDN** and the `next` branch contract (the image Nightly Acc boots; response shape and new routes included)
+2. **Source tip version** and **tip contract extract** (API fields on default branch)
+3. **Nightly CDN** version bump
+4. **GitHub prerelease / latest release** tags
+5. **Stable CDN** promotion (users on default installs)
 
 Do not wait for stable CDN to start `contract-extract` and provider work.
 v4.3.0 taught us that CDN nightly can stay on the previous line until release day
 while tip already carries the next-line API.
-{tip_block}
+Main's `stable.coolify` can stay on the released line while `next` and the
+preview image already return a different JSON body for an existing route.
+{preview_block}{tip_block}
 ### Next commands
 
 ```bash
@@ -497,6 +562,9 @@ def decide(
     pin_behind_latest = bool(pin and latest and version_lt(pin, latest))
     pin_behind_tip_ver = bool(pin and tip_v and version_lt(pin, tip_v))
     pin_behind_tip_api = snap.tip_contract_diff_count > 0
+    preview_v = snap.preview
+    pin_behind_preview = bool(pin and preview_v and version_lt(pin, preview_v))
+    pin_behind_preview_api = snap.preview_contract_diff_count > 0
     nightly_ahead = bool(stable and nightly and version_lt(stable, nightly))
 
     if pin_behind_stable:
@@ -526,9 +594,20 @@ def decide(
         )
     if pin_behind_tip_api:
         reasons.append(
-            f"**Tip contract API drift**: {snap.tip_contract_diff_count} field, default, or endpoint "
-            "change(s) vs pin even when CDN version strings match. Extract tip and implement "
+            f"**Tip contract API drift**: {snap.tip_contract_diff_count} field, default, route, "
+            "or response-shape change(s) vs pin even when CDN version strings match. Extract tip and implement "
             "before stable ships."
+        )
+    if pin_behind_preview and preview_v:
+        reasons.append(
+            f"Pinned contract `{pin}` is behind **preview** CDN `{preview_v}` "
+            "(Nightly Acc boots coollabsio/coolify:preview; this is not main)."
+        )
+    if pin_behind_preview_api:
+        reasons.append(
+            f"**Preview line API drift**: {snap.preview_contract_diff_count} route, "
+            "response-shape, or field change(s) on `next` versus main. "
+            "A response change breaks clients that still decode the old wrapper."
         )
     if nightly_ahead and not (
         pin_behind_nightly
@@ -536,6 +615,8 @@ def decide(
         or pin_behind_tip_ver
         or pin_behind_tip_api
         or pin_behind_latest
+        or pin_behind_preview
+        or pin_behind_preview_api
     ):
         reasons.append(
             f"Nightly `{nightly}` is ahead of stable `{stable}`; pin `{pin}` "
@@ -549,6 +630,7 @@ def decide(
             ("nightly", "Nightly CDN"),
             ("latest_release", "GitHub latest release"),
             ("tip_version", "Source tip version"),
+            ("preview", "Preview CDN"),
         ):
             prev_v = normalize_version(str(previous.get(key, "") or ""))
             cur_v = normalize_version(str(getattr(snap, key, "") or ""))
@@ -569,6 +651,13 @@ def decide(
             reasons.append(
                 f"Tip API drift count changed: {prev_diff} → {snap.tip_contract_diff_count}."
             )
+        prev_preview_diff = int(previous.get("preview_contract_diff_count") or 0)
+        if prev_preview_diff != snap.preview_contract_diff_count:
+            channels_changed = True
+            reasons.append(
+                "Preview API drift count changed: "
+                f"{prev_preview_diff} → {snap.preview_contract_diff_count}."
+            )
 
     needs_support_work = (
         pin_behind_nightly
@@ -577,6 +666,8 @@ def decide(
         or pin_behind_latest
         or pin_behind_tip_ver
         or pin_behind_tip_api
+        or pin_behind_preview
+        or pin_behind_preview_api
     )
     watch_next_line = nightly_ahead
 
@@ -584,7 +675,7 @@ def decide(
     # prerelease stamp is not part of the title, so two nightly
     # publishes of the same alpha line do not replace the issue.
     target = title_version(pin)
-    for cand in (tip_v, nightly, latest, stable, pre or ""):
+    for cand in (preview_v, tip_v, nightly, latest, stable, pre or ""):
         shown = title_version(cand)
         if shown and (not target or version_lt(target, shown)):
             target = shown
@@ -641,6 +732,8 @@ def decide(
         pin_behind_latest_release=pin_behind_latest,
         pin_behind_tip_version=pin_behind_tip_ver,
         pin_behind_tip_api=pin_behind_tip_api,
+        pin_behind_preview=pin_behind_preview,
+        pin_behind_preview_api=pin_behind_preview_api,
         nightly_ahead_of_stable=nightly_ahead,
     )
 
@@ -959,6 +1052,7 @@ def apply_decision(decision: Decision) -> int:
         label_args.extend(["--label", lab])
     early = (
         decision.pin_behind_tip_api
+        or decision.pin_behind_preview_api
         or decision.pin_behind_tip_version
         or decision.pin_behind_latest_release
     ) and not decision.pin_behind_stable
@@ -1118,6 +1212,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Tip contract JSON to diff against --contract for API drift",
     )
     parser.add_argument(
+        "--preview-contract",
+        type=Path,
+        help="next-branch contract JSON. Diffed against --tip-contract (or --contract) for preview API drift",
+    )
+    parser.add_argument(
         "--fetch",
         action="store_true",
         help="Fetch CDN versions.json from the network",
@@ -1177,6 +1276,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     try:
         stable, nightly = load_versions_json(data)
+        preview = load_preview_version(data)
     except ValueError as exc:
         # A shape change used to raise out of main and skip this message.
         # Exit 2 leaves the open channel issue untouched.
@@ -1242,13 +1342,29 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     tip_diff = 0
     tip_summary = ""
-    if args.tip_contract and args.tip_contract.exists() and args.contract.exists():
+    pin_c: Optional[dict[str, Any]] = None
+    tip_c: Optional[dict[str, Any]] = None
+    if args.contract.exists():
         try:
             pin_c = json.loads(args.contract.read_text())
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"WARNING: could not read pin contract: {e}", file=sys.stderr)
+    if args.tip_contract and args.tip_contract.exists() and pin_c is not None:
+        try:
             tip_c = json.loads(args.tip_contract.read_text())
             tip_diff, tip_summary = diff_contract_signatures(pin_c, tip_c)
         except (OSError, json.JSONDecodeError) as e:
             print(f"WARNING: could not diff tip contract: {e}", file=sys.stderr)
+
+    preview_diff = 0
+    preview_summary = ""
+    preview_base = tip_c if tip_c is not None else pin_c
+    if args.preview_contract and args.preview_contract.exists() and preview_base is not None:
+        try:
+            preview_c = json.loads(args.preview_contract.read_text())
+            preview_diff, preview_summary = diff_contract_signatures(preview_base, preview_c)
+        except (OSError, json.JSONDecodeError) as e:
+            print(f"WARNING: could not diff preview contract: {e}", file=sys.stderr)
 
     snap = ChannelSnapshot(
         stable=stable,
@@ -1259,6 +1375,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         tip_version=tip_version,
         tip_contract_diff_count=tip_diff,
         tip_contract_summary=tip_summary,
+        preview=preview,
+        preview_contract_diff_count=preview_diff,
+        preview_contract_summary=preview_summary,
     )
 
     previous = None
@@ -1283,7 +1402,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(
         f"stable={snap.stable} nightly={snap.nightly} pin={snap.pin} "
         f"latest={snap.latest_release or '-'} tip={snap.tip_version or '-'} "
+        f"preview={snap.preview or '-'} "
         f"tip_api_diff={snap.tip_contract_diff_count} "
+        f"preview_api_diff={snap.preview_contract_diff_count} "
         f"prereleases={snap.prereleases} action={decision.action}",
         file=sys.stderr,
     )
@@ -1313,6 +1434,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         or decision.pin_behind_latest_release
         or decision.pin_behind_tip_version
         or decision.pin_behind_tip_api
+        or decision.pin_behind_preview
+        or decision.pin_behind_preview_api
     ):
         return 1
     return 0

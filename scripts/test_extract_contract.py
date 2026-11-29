@@ -1289,6 +1289,175 @@ enum BuildPackTypes: string {
         self.assertEqual(contract, deserialized)
 
 
+# ── response shapes and route surface ───────────────────────────────
+
+
+_BACKUP_EXECUTIONS_WRAPPED = """
+<?php
+class DatabasesController {
+    public function list_backup_executions(Request $request)
+    {
+        $executions = $backup->executions()->orderBy('created_at', 'desc')->get()->map(function ($execution) {
+            return ['uuid' => $execution->uuid];
+        });
+        return response()->json([
+            'executions' => $executions,
+        ]);
+    }
+}
+"""
+
+_BACKUP_EXECUTIONS_ARRAY = """
+<?php
+class DatabasesController {
+    public function list_backup_executions(Request $request)
+    {
+        [$executions, $headers] = apiPaginate($backup->executions()->orderBy('created_at', 'desc'), $request);
+        $executions = $executions->map(function ($execution) {
+            return ['uuid' => $execution->uuid];
+        });
+        return response()->json($executions, 200, $headers);
+    }
+}
+"""
+
+_VULNERABILITIES_WRAPPED = """
+<?php
+class VulnerabilitiesController {
+    public function index(Request $request): JsonResponse
+    {
+        if (is_null($teamId)) {
+            return response()->json(['message' => 'Unauthenticated.'], 401);
+        }
+        $resources = TeamVulnerabilities::load((int) $teamId)->entries->map(fn ($entry) => [
+            'uuid' => 'x',
+        ])->values();
+        return response()->json([
+            'resources' => $resources,
+        ]);
+    }
+}
+"""
+
+_VULNERABILITIES_ARRAY = """
+<?php
+class VulnerabilitiesController {
+    public function index(Request $request): JsonResponse
+    {
+        $resources = TeamVulnerabilities::load((int) $teamId)->entries->map(fn ($entry) => [
+            'uuid' => 'x',
+        ])->values();
+        if ($request->filled('page') || $request->filled('per_page')) {
+            $resources = $resources->forPage(1, 50)->values();
+        }
+        return response()->json($resources, 200, $headers);
+    }
+}
+"""
+
+
+class TestResponseShapes(unittest.TestCase):
+    def test_wrapper_object_keys(self):
+        shapes = ec.extract_response_shapes(_BACKUP_EXECUTIONS_WRAPPED)
+        self.assertEqual(
+            shapes["list_backup_executions"],
+            {"kind": "object", "keys": ["executions"]},
+        )
+
+    def test_get_map_with_inner_semicolon_is_still_an_array(self):
+        php = """
+        public function applications(Request $request) {
+            $applications = Application::ownedByCurrentTeamAPI($teamId)
+                ->when($tagName, function ($query, $tagName) {
+                    $query->where('name', $tagName);
+                })
+                ->get()
+                ->map(function ($application) {
+                    return $this->removeSensitiveData($application);
+                });
+            return response()->json($applications);
+        }
+        """
+        shapes = ec.extract_response_shapes(php)
+        self.assertEqual(shapes["applications"]["kind"], "array")
+
+    def test_spread_keeps_literal_keys(self):
+        php = """
+        public function persistSchedule() {
+            return response()->json([
+                'message' => 'updated',
+                ...$this->responseData($backup),
+            ], 200);
+        }
+        """
+        shapes = ec.extract_response_shapes(php)
+        self.assertEqual(shapes["persistSchedule"]["keys"], ["message"])
+        self.assertTrue(shapes["persistSchedule"]["spread"])
+
+    def test_paginated_body_is_array(self):
+        shapes = ec.extract_response_shapes(_BACKUP_EXECUTIONS_ARRAY)
+        self.assertEqual(shapes["list_backup_executions"]["kind"], "array")
+
+    def test_error_status_does_not_hide_success_object(self):
+        shapes = ec.extract_response_shapes(_VULNERABILITIES_WRAPPED)
+        self.assertEqual(shapes["index"], {"kind": "object", "keys": ["resources"]})
+
+    def test_values_collection_is_array(self):
+        shapes = ec.extract_response_shapes(_VULNERABILITIES_ARRAY)
+        self.assertEqual(shapes["index"]["kind"], "array")
+
+    def test_surface_diff_sees_wrapper_removal_and_new_route(self):
+        old = {
+            "routes": [
+                {
+                    "method": "GET",
+                    "path": "/databases/{uuid}/backups/{scheduled_backup_uuid}/executions",
+                    "controller": "DatabasesController",
+                    "action": "list_backup_executions",
+                }
+            ],
+            "responses": {
+                "DatabasesController::list_backup_executions": {
+                    "kind": "object",
+                    "keys": ["executions"],
+                }
+            },
+        }
+        new = {
+            "routes": old["routes"]
+            + [
+                {
+                    "method": "GET",
+                    "path": "/servers/{uuid}/metrics",
+                    "controller": "ServersController",
+                    "action": "metrics",
+                }
+            ],
+            "responses": {
+                "DatabasesController::list_backup_executions": {
+                    "kind": "array",
+                    "keys": [],
+                }
+            },
+        }
+        changes, lines = ec.diff_api_surface(old, new)
+        self.assertEqual(changes, 2)
+        text = "\n".join(lines)
+        self.assertIn("~ response DatabasesController::list_backup_executions", text)
+        self.assertIn("object keys [executions] -> array", text)
+        self.assertIn("+ route GET /servers/{uuid}/metrics", text)
+
+    def test_missing_responses_key_is_not_a_mass_addition(self):
+        old = {"routes": []}
+        new = {
+            "routes": [],
+            "responses": {"DatabasesController::index": {"kind": "array", "keys": []}},
+        }
+        changes, lines = ec.diff_api_surface(old, new)
+        self.assertEqual(changes, 0)
+        self.assertEqual(lines, [])
+
+
 # ── _handle_special_column ──────────────────────────────────────────
 
 

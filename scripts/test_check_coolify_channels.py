@@ -87,6 +87,17 @@ class TestLoadVersions(unittest.TestCase):
         self.assertEqual(stable, "4.6.0")
         self.assertEqual(nightly, "4.7.0-alpha.0")
 
+    def test_preview_channel_is_separate_from_nightly(self):
+        data = {
+            "stable": {"coolify": {"version": "4.7.10"}},
+            "preview": {"coolify": {"version": "4.8.0-rc.1"}},
+            "nightly": {"coolify": {"version": "4.8.0-rc.1.20261129.1"}},
+        }
+        stable, nightly = cc.load_versions_json(data)
+        self.assertEqual(stable, "4.7.10")
+        self.assertEqual(nightly, "4.8.0-rc.1.20261129.1")
+        self.assertEqual(cc.load_preview_version(data), "4.8.0-rc.1")
+
     def test_preview_is_not_nightly(self):
         data = {
             "stable": {"coolify": {"version": "4.6.0"}},
@@ -209,6 +220,57 @@ class TestContractDiff(unittest.TestCase):
         self.assertIn("ScheduledVolumeBackup.timeout", summary)
         self.assertIn("36000", summary)
 
+    def test_response_shape_change_counts_without_field_drift(self):
+        pin = {
+            "models": {},
+            "endpoints": {},
+            "routes": [],
+            "responses": {
+                "DatabasesController::list_backup_executions": {
+                    "kind": "object",
+                    "keys": ["executions"],
+                },
+                "VulnerabilitiesController::index": {
+                    "kind": "object",
+                    "keys": ["resources"],
+                },
+            },
+        }
+        tip = {
+            "models": {},
+            "endpoints": {},
+            "routes": [],
+            "responses": {
+                "DatabasesController::list_backup_executions": {
+                    "kind": "array",
+                    "keys": [],
+                },
+                "VulnerabilitiesController::index": {
+                    "kind": "array",
+                    "keys": [],
+                },
+            },
+        }
+        count, summary = cc.diff_contract_signatures(pin, tip)
+        self.assertEqual(count, 2)
+        self.assertIn("list_backup_executions", summary)
+        self.assertIn("VulnerabilitiesController::index", summary)
+        self.assertIn("object keys [executions] -> array", summary)
+
+    def test_old_contract_without_responses_does_not_invent_shapes(self):
+        pin = {"models": {}, "endpoints": {}, "routes": []}
+        tip = {
+            "models": {},
+            "endpoints": {},
+            "routes": [],
+            "responses": {
+                "DatabasesController::index": {"kind": "array", "keys": []},
+            },
+        }
+        count, summary = cc.diff_contract_signatures(pin, tip)
+        self.assertEqual(count, 0)
+        self.assertNotIn("response", summary)
+
 
 class TestDecide(unittest.TestCase):
     def test_pin_behind_nightly(self):
@@ -223,6 +285,27 @@ class TestDecide(unittest.TestCase):
         self.assertTrue(any("nightly" in r for r in d.reasons))
         self.assertIn("coolify-channel-state:", d.body)
         self.assertIn("make contract-extract VERSION=v4.2.0", d.body)
+
+    def test_preview_api_drift_is_support_work(self):
+        snap = cc.ChannelSnapshot(
+            stable="4.7.10",
+            nightly="4.8.0-rc.1.20261129.1",
+            pin="4.6.0",
+            preview="4.8.0-rc.1",
+            preview_contract_diff_count=2,
+            preview_contract_summary=(
+                "  ~ response DatabasesController::list_backup_executions: "
+                "object keys [executions] -> array"
+            ),
+        )
+        d = cc.decide(snap)
+        self.assertTrue(d.pin_behind_preview)
+        self.assertTrue(d.pin_behind_preview_api)
+        self.assertIn(d.action, ("open", "update"))
+        self.assertIn("Preview line API drift", d.body)
+        self.assertIn("list_backup_executions", d.body)
+        self.assertIn("preview_contract_diff_count", d.body)
+        self.assertIn("make contract-extract VERSION=next", d.body)
 
     def test_pin_current_with_nightly_watch_stable(self):
         snap = cc.ChannelSnapshot(
@@ -813,6 +896,8 @@ class TestCloseDuplicateFreshness(unittest.TestCase):
             pin_behind_latest_release=True,
             pin_behind_tip_version=True,
             pin_behind_tip_api=True,
+            pin_behind_preview=False,
+            pin_behind_preview_api=False,
             nightly_ahead_of_stable=True,
         )
         with mock.patch.object(cc, "ensure_labels"), mock.patch.object(

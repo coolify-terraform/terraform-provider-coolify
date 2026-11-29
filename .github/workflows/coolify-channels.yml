@@ -1,5 +1,8 @@
-# Coolify channel watch: stable CDN, nightly CDN, GitHub releases, source tip
-# version (release.json stable.coolify), and tip contract API drift vs pin.
+# Coolify channel watch: stable CDN, nightly CDN, preview CDN, GitHub releases,
+# source tip version (release.json stable.coolify on main), tip contract drift
+# vs the pin, and the next-branch contract vs main. Nightly Acc boots the
+# preview image, which tracks next and can change response JSON while main
+# stays on the released line.
 # Goal: open/update/replace issues early enough to finish provider work before stable ships.
 # Pin or title-target change: close the current issue and open a new one (no comment stack).
 # Lesson from v4.3.0: CDN nightly can stay on the previous line until release day
@@ -42,6 +45,14 @@ jobs:
           make contract-extract VERSION=latest
           test -f testdata/contracts/coolify-v4-latest.json
 
+      - name: Extract Coolify preview contract (next branch)
+        run: |
+          set -euo pipefail
+          # coollabsio/coolify:preview is built from next. main's stable.coolify
+          # stays on the released line while next already serves the preview API.
+          make contract-extract VERSION=next
+          test -f testdata/contracts/coolify-next.json
+
       - name: Check Coolify channels and open, update, or replace issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -55,6 +66,7 @@ jobs:
             --fetch-tip-version \
             --contract testdata/contracts/coolify-v4.json \
             --tip-contract testdata/contracts/coolify-v4-latest.json \
+            --preview-contract testdata/contracts/coolify-next.json \
             --json \
             --apply \
             > /tmp/coolify-channels-decision.json
@@ -80,6 +92,18 @@ jobs:
               scripts/diff-contracts.sh \
                 testdata/contracts/coolify-v4.json \
                 testdata/contracts/coolify-v4-latest.json || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f testdata/contracts/coolify-next.json ] && [ -f testdata/contracts/coolify-v4-latest.json ]; then
+            {
+              echo ""
+              echo "### Preview (next) vs main"
+              echo ""
+              echo '```'
+              scripts/diff-contracts.sh \
+                testdata/contracts/coolify-v4-latest.json \
+                testdata/contracts/coolify-next.json || true
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
