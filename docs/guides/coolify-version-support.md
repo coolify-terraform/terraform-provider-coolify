@@ -367,7 +367,7 @@ Maintainers track version-dependent API fields with:
   `scripts/check-contract-compat.py`
 - Write-key lists in `internal/client/version.go`
   (`ApplicationSettingsWriteJSONKeys`, `ApplicationSettingsV43WriteJSONKeys`)
-- Daily/6-hourly Coolify channel watch (CDN + tip source + tip contract drift)
+- Hourly Coolify channel watch (CDN + tip source + tip contract drift)
 
 If a resource or attribute docs say `Requires Coolify >= vX.Y.Z`, that string
 is the operator-facing source of truth for that field; this guide summarizes

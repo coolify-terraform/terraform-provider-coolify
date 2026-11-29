@@ -247,7 +247,7 @@ A separate Dependabot Auto-Merge workflow auto-merges minor/patch PRs.
 An Issue Triage workflow auto-labels new issues (`needs-triage` or `ready`).
 Format check (gofmt) is included in the Lint job via golangci-lint.
 A Coolify Channels workflow (`.github/workflows/coolify-channels.yml`,
-every 6 hours) compares CDN stable, nightly, and preview, GitHub releases,
+every hour) compares CDN stable, nightly, and preview, GitHub releases,
 source tip on main, tip contract drift against the pin, and the `next`
 branch contract against main. Nightly Acc boots `coollabsio/coolify:preview`,
 which tracks `next`. Main's `stable.coolify` can stay on the released line
@@ -255,8 +255,8 @@ while preview already changes a route or a JSON body. The contract diff
 counts new and removed routes and success response shapes (object wrapper
 versus bare list), not only model fields and allow-lists. It opens, updates, or
 closes a `coolify-channel` issue (`scripts/check-coolify-channels.py`).
-A pin or title-target change closes the current issue and opens a new
-one instead of stacking comments. Weekly `contract-freshness` (Monday
+A channel, release, or drift change closes the current issue and opens
+a new one. An unchanged snapshot only rewrites Last checked. Weekly `contract-freshness` (Monday
 `ci.yml`) skips creating a `contract-drift` issue when a
 `coolify-channel` issue is already open, and the channel job closes
 leftover freshness issues as duplicates of that watch.

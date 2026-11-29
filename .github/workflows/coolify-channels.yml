@@ -4,15 +4,19 @@
 # preview image, which tracks next and can change response JSON while main
 # stays on the released line.
 # Goal: open/update/replace issues early enough to finish provider work before stable ships.
-# Pin or title-target change: close the current issue and open a new one (no comment stack).
+# A channel, release, or drift change closes the open issue and opens a new one.
+# An unchanged snapshot only rewrites Last checked. No comment stack.
 # Lesson from v4.3.0: CDN nightly can stay on the previous line until release day
 # while tip already carries next-line API fields.
 name: Coolify Channels
 
 on:
   schedule:
-    # Every 6 hours (was daily; 4.3.0 shipped between daily runs with no prior CDN bump)
-    - cron: "0 */6 * * *"
+    # Hourly. Was daily, then every 6 hours after 4.3.0 shipped between
+    # runs. GitHub skipped the 18:00 slot on 2026-11-29 and the open
+    # issue stayed on the previous nightly stamp. A missed hour is the
+    # stale window, not a missed six-hour slot.
+    - cron: "0 * * * *"
   workflow_dispatch:
 
 concurrency:
