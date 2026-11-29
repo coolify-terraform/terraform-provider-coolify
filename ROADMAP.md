@@ -7,10 +7,11 @@ Priorities may shift based on community feedback and upstream Coolify API change
 
 The provider covers the core Coolify resource model:
 
-- 66 managed resources (projects, servers, applications, databases, services,
+- 80 managed resources (projects, servers, applications, databases, services,
   backups, environment variables, deployments, notification channels, S3 storage,
-  GitLab Apps, tags, shared envs, server control-plane, Hostinger, and more)
-- 85 data sources for reading existing infrastructure
+  GitLab Apps, tags, shared envs, server control-plane, Hostinger, InfluxDB,
+  Coolify 4.8 actions, and more)
+- 94 data sources for reading existing infrastructure
 - 18 ACME Corp scenario examples with integration tests
 - Full import support for adopting existing Coolify resources
 - Coolify v4.2 surfaces: destinations, DigitalOcean/Vultr server provisioning

@@ -27,6 +27,7 @@ type ThreadModel struct {
 	ThreadServerPatch          types.String `tfsdk:"thread_server_patch"`
 	ThreadTraefikOutdated      types.String `tfsdk:"thread_traefik_outdated"`
 	ThreadImageVulnerabilities types.String `tfsdk:"thread_image_vulnerabilities"`
+	ThreadServerAutoUpdate     types.String `tfsdk:"thread_server_auto_update"`
 }
 
 // CreateThreadUpdate returns PATCH thread-id pointers for every known plan value.
@@ -48,6 +49,7 @@ func (t ThreadModel) CreateThreadUpdate() client.NotificationThreadUpdate {
 		ThreadServerPatch:          flex.StringValueOrNull(t.ThreadServerPatch),
 		ThreadTraefikOutdated:      flex.StringValueOrNull(t.ThreadTraefikOutdated),
 		ThreadImageVulnerabilities: flex.StringValueOrNull(t.ThreadImageVulnerabilities),
+		ThreadServerAutoUpdate:     flex.StringValueOrNull(t.ThreadServerAutoUpdate),
 	}
 }
 
@@ -70,6 +72,7 @@ func (t ThreadModel) DiffThreadUpdate(state ThreadModel) client.NotificationThre
 		ThreadServerPatch:          flex.StringIfChanged(t.ThreadServerPatch, state.ThreadServerPatch),
 		ThreadTraefikOutdated:      flex.StringIfChanged(t.ThreadTraefikOutdated, state.ThreadTraefikOutdated),
 		ThreadImageVulnerabilities: flex.StringIfChanged(t.ThreadImageVulnerabilities, state.ThreadImageVulnerabilities),
+		ThreadServerAutoUpdate:     flex.StringIfChanged(t.ThreadServerAutoUpdate, state.ThreadServerAutoUpdate),
 	}
 }
 
@@ -92,6 +95,7 @@ func (t *ThreadModel) FlattenThreads(src client.NotificationThreads) {
 	flex.SetStringPreserveEmpty(&t.ThreadServerPatch, src.ThreadServerPatch)
 	flex.SetStringPreserveEmpty(&t.ThreadTraefikOutdated, src.ThreadTraefikOutdated)
 	flex.SetStringPreserveEmpty(&t.ThreadImageVulnerabilities, src.ThreadImageVulnerabilities)
+	flex.SetStringPreserveEmpty(&t.ThreadServerAutoUpdate, src.ThreadServerAutoUpdate)
 }
 
 // RestoreThreadImageVulnerabilities keeps a configured thread id when Coolify
@@ -102,4 +106,14 @@ func (t *ThreadModel) RestoreThreadImageVulnerabilities(prior types.String) {
 		return
 	}
 	t.ThreadImageVulnerabilities = types.StringNull()
+}
+
+// RestoreThreadServerAutoUpdate keeps a configured thread id when Coolify
+// omitted the v4.8 field.
+func (t *ThreadModel) RestoreThreadServerAutoUpdate(prior types.String) {
+	if !prior.IsNull() && !prior.IsUnknown() {
+		t.ThreadServerAutoUpdate = prior
+		return
+	}
+	t.ThreadServerAutoUpdate = types.StringNull()
 }

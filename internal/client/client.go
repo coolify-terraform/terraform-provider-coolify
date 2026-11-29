@@ -679,7 +679,8 @@ var sensitiveKeys = map[string]bool{
 	"redis_password": true, "postgres_password": true, "mysql_password": true,
 	"mysql_root_password": true, "mariadb_password": true,
 	"mariadb_root_password": true, "mongo_initdb_root_password": true,
-	"clickhouse_admin_password": true, "dragonfly_password": true,
+	"clickhouse_admin_password": true, "influxdb_admin_password": true,
+	"influxdb_admin_token": true, "dragonfly_password": true,
 	"keydb_password": true, "http_basic_auth_password": true,
 	"value":              true, // env var payloads use {"key":"DB_PASS","value":"secret"}
 	"docker_compose_raw": true, "docker_compose": true,

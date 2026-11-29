@@ -61,6 +61,7 @@ Required:
 Read-Only:
 
 - `comment` (String) Optional comment.
+- `compose_services` (List of String) Docker Compose services that receive this variable. Null when Coolify omits the key.
 - `is_build` (Boolean) Whether available at build time (applications).
 - `is_literal` (Boolean) Whether the value is literal.
 - `is_multiline` (Boolean) Whether the value is multiline.

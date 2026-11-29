@@ -25,6 +25,7 @@ output "notifications" {
 
 ### Read-Only
 
+- `authorization_header` (String, Sensitive) Authorization header sent with the webhook. Requires Coolify >= v4.8.0. Coolify may omit this unless the API token can read sensitive fields.
 - `backup_failure` (Boolean) Whether Webhook notifications are sent for backup failure events.
 - `backup_success` (Boolean) Whether Webhook notifications are sent for backup success events.
 - `deployment_failure` (Boolean) Whether Webhook notifications are sent for deployment failure events.
@@ -37,6 +38,7 @@ output "notifications" {
 - `restart_limit_reached` (Boolean) Whether Webhook notifications are sent for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14).
 - `scheduled_task_failure` (Boolean) Whether Webhook notifications are sent for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether Webhook notifications are sent for scheduled task success events.
+- `server_auto_update` (Boolean) Whether Webhook notifications are sent for server auto-update events.
 - `server_disk_usage` (Boolean) Whether Webhook notifications are sent for server disk usage events.
 - `server_patch` (Boolean) Whether Webhook notifications are sent for server patch events.
 - `server_reachable` (Boolean) Whether Webhook notifications are sent for server reachable events.

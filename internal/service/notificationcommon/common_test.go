@@ -55,9 +55,9 @@ func singletonSchema() schema.Schema {
 func TestEventAttributeNames_CountAndOrder(t *testing.T) {
 	t.Parallel()
 	names := notificationcommon.EventAttributeNames()
-	require.Len(t, names, 16)
+	require.Len(t, names, 17)
 	assert.Equal(t, "deployment_success", names[0])
-	assert.Equal(t, "image_vulnerabilities", names[len(names)-1])
+	assert.Equal(t, "server_auto_update", names[len(names)-1])
 	seen := map[string]struct{}{}
 	for _, n := range names {
 		_, dup := seen[n]
@@ -79,7 +79,7 @@ func TestThreadAttributeNames_PrefixAndOrder(t *testing.T) {
 func TestThreadSchemaAttrs_HasAllThreadsAndChannelInDesc(t *testing.T) {
 	t.Parallel()
 	attrs := notificationcommon.ThreadSchemaAttrs("Telegram")
-	require.Len(t, attrs, 16)
+	require.Len(t, attrs, 17)
 	for _, name := range notificationcommon.ThreadAttributeNames() {
 		a, ok := attrs[name]
 		require.True(t, ok, "missing attr %s", name)
@@ -96,7 +96,7 @@ func TestThreadSchemaAttrs_HasAllThreadsAndChannelInDesc(t *testing.T) {
 func TestEventSchemaAttrs_HasAllEventsAndChannelInDesc(t *testing.T) {
 	t.Parallel()
 	attrs := notificationcommon.EventSchemaAttrs("Discord")
-	require.Len(t, attrs, 16)
+	require.Len(t, attrs, 17)
 	for _, name := range notificationcommon.EventAttributeNames() {
 		a, ok := attrs[name]
 		require.True(t, ok, "missing attr %s", name)
@@ -119,7 +119,7 @@ func TestMergeAttrs_OverlayWins(t *testing.T) {
 	}
 	overlay := notificationcommon.EventSchemaAttrs("Slack")
 	merged := notificationcommon.MergeAttrs(base, overlay)
-	require.Len(t, merged, 2+16)
+	require.Len(t, merged, 2+17)
 	ba, ok := merged["deployment_failure"].(schema.BoolAttribute)
 	require.True(t, ok)
 	assert.Contains(t, ba.MarkdownDescription, "Slack")

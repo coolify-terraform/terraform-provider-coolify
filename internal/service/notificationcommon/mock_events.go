@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-// EventStore holds the 15 shared Coolify notification event flags used by
+// EventStore holds the shared Coolify notification event flags used by
 // httptest mock servers in unit tests. Embed it in channel-specific mocks.
 //
 // JSON keys follow Coolify's pattern: <event>_<channel>_notifications
@@ -27,6 +27,7 @@ type EventStore struct {
 	ServerPatch          bool
 	TraefikOutdated      bool
 	ImageVulnerabilities bool
+	ServerAutoUpdate     bool
 }
 
 // EventJSONKey returns the Coolify PATCH/GET JSON key for a schema event attr.
@@ -67,6 +68,7 @@ func (e *EventStore) fieldPtrs() []struct {
 		{"server_patch", &e.ServerPatch},
 		{"traefik_outdated", &e.TraefikOutdated},
 		{"image_vulnerabilities", &e.ImageVulnerabilities},
+		{"server_auto_update", &e.ServerAutoUpdate},
 	}
 }
 

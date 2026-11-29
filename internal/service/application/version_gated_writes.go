@@ -226,6 +226,7 @@ func warnUnsupportedApplicationSettingsWrites(c *client.Client, f commonAppField
 	}
 	warnUnsupportedCoolify46Writes(c, f, diags, ver)
 	warnUnsupportedCoolify47Writes(c, f, diags, ver)
+	warnUnsupportedCoolify48Writes(c, f, diags, ver)
 }
 
 func warnUnsupportedCoolify46Writes(c *client.Client, f commonAppFields, diags *diag.Diagnostics, ver string) {
@@ -323,6 +324,58 @@ func configuredVersionGatedV47WriteAttrs(f commonAppFields) []string {
 	appendBool("is_auto_cancel_queued_deployments_enabled", f.IsAutoCancelQueuedDeploymentsEnabled)
 	appendBool("is_auto_cancel_building_deployments_enabled", f.IsAutoCancelBuildingDeploymentsEnabled)
 	appendBool("is_image_scan_enabled", f.IsImageScanEnabled)
+	sort.Strings(names)
+	return names
+}
+
+func warnUnsupportedCoolify48Writes(c *client.Client, f commonAppFields, diags *diag.Diagnostics, ver string) {
+	if c != nil && c.SupportsCoolify48() {
+		return
+	}
+	names := configuredVersionGatedV48WriteAttrs(f)
+	if len(names) == 0 {
+		return
+	}
+	if ver == "" {
+		ver = "unknown"
+	}
+	diags.AddWarning(
+		versionGatedWriteAttrSummary,
+		fmt.Sprintf(
+			"This Coolify instance (%s) is older than v4.8.0, which is required to write: %s. "+
+				"The provider will keep these values in Terraform state but will not send them to the Coolify API. "+
+				"Upgrade Coolify to v4.8.0 or later, or remove these attributes from configuration.",
+			ver,
+			strings.Join(names, ", "),
+		),
+	)
+}
+
+func configuredVersionGatedV48WriteAttrs(f commonAppFields) []string {
+	var names []string
+	appendBool := func(name string, v *types.Bool) {
+		if v != nil && !v.IsNull() && !v.IsUnknown() {
+			names = append(names, name)
+		}
+	}
+	appendStr := func(name string, v *types.String) {
+		if v != nil && !v.IsNull() && !v.IsUnknown() {
+			names = append(names, name)
+		}
+	}
+	appendInt := func(name string, v *types.Int64) {
+		if v != nil && !v.IsNull() && !v.IsUnknown() {
+			names = append(names, name)
+		}
+	}
+	appendInt("replicas", f.Replicas)
+	appendStr("load_balancer_strategy", f.LoadBalancerStrategy)
+	appendBool("is_sticky_session_enabled", f.IsStickySessionEnabled)
+	appendStr("sticky_session_cookie_name", f.StickySessionCookieName)
+	appendInt("sticky_session_max_age", f.StickySessionMaxAge)
+	appendBool("is_pr_deployments_public_approval_required", f.IsPRDeploymentsPublicApprovalRequired)
+	appendBool("use_production_values_in_previews", f.UseProductionValuesInPreviews)
+	appendStr("ip_allowlist", f.IPAllowlist)
 	sort.Strings(names)
 	return names
 }

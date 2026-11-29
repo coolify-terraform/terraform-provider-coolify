@@ -17,22 +17,24 @@ type DiscordNotificationSettings struct {
 	Webhook     string `json:"discord_webhook_url,omitempty"`
 	PingEnabled bool   `json:"discord_ping_enabled"`
 
-	DeploymentSuccess    bool `json:"deployment_success_discord_notifications"`
-	DeploymentFailure    bool `json:"deployment_failure_discord_notifications"`
-	StatusChange         bool `json:"status_change_discord_notifications"`
-	RestartLimitReached  bool `json:"restart_limit_reached_discord_notifications"`
-	BackupSuccess        bool `json:"backup_success_discord_notifications"`
-	BackupFailure        bool `json:"backup_failure_discord_notifications"`
-	ScheduledTaskSuccess bool `json:"scheduled_task_success_discord_notifications"`
-	ScheduledTaskFailure bool `json:"scheduled_task_failure_discord_notifications"`
-	DockerCleanupSuccess bool `json:"docker_cleanup_success_discord_notifications"`
-	DockerCleanupFailure bool `json:"docker_cleanup_failure_discord_notifications"`
-	ServerDiskUsage      bool `json:"server_disk_usage_discord_notifications"`
-	ServerReachable      bool `json:"server_reachable_discord_notifications"`
-	ServerUnreachable    bool `json:"server_unreachable_discord_notifications"`
-	ServerPatch          bool `json:"server_patch_discord_notifications"`
-	TraefikOutdated      bool `json:"traefik_outdated_discord_notifications"`
-	ImageVulnerabilities bool `json:"image_vulnerabilities_discord_notifications"`
+	DeploymentSuccess    bool   `json:"deployment_success_discord_notifications"`
+	DeploymentFailure    bool   `json:"deployment_failure_discord_notifications"`
+	StatusChange         bool   `json:"status_change_discord_notifications"`
+	RestartLimitReached  bool   `json:"restart_limit_reached_discord_notifications"`
+	BackupSuccess        bool   `json:"backup_success_discord_notifications"`
+	BackupFailure        bool   `json:"backup_failure_discord_notifications"`
+	ScheduledTaskSuccess bool   `json:"scheduled_task_success_discord_notifications"`
+	ScheduledTaskFailure bool   `json:"scheduled_task_failure_discord_notifications"`
+	DockerCleanupSuccess bool   `json:"docker_cleanup_success_discord_notifications"`
+	DockerCleanupFailure bool   `json:"docker_cleanup_failure_discord_notifications"`
+	ServerDiskUsage      bool   `json:"server_disk_usage_discord_notifications"`
+	ServerReachable      bool   `json:"server_reachable_discord_notifications"`
+	ServerUnreachable    bool   `json:"server_unreachable_discord_notifications"`
+	ServerPatch          bool   `json:"server_patch_discord_notifications"`
+	TraefikOutdated      bool   `json:"traefik_outdated_discord_notifications"`
+	ImageVulnerabilities bool   `json:"image_vulnerabilities_discord_notifications"`
+	ServerAutoUpdate     bool   `json:"server_auto_update_discord_notifications"`
+	PingText             string `json:"discord_ping_text,omitempty"`
 }
 
 // UpdateDiscordNotificationInput is the PATCH body for Discord notifications.
@@ -42,22 +44,24 @@ type UpdateDiscordNotificationInput struct {
 	Webhook     *string `json:"discord_webhook_url,omitempty"`
 	PingEnabled *bool   `json:"discord_ping_enabled,omitempty"`
 
-	DeploymentSuccess    *bool `json:"deployment_success_discord_notifications,omitempty"`
-	DeploymentFailure    *bool `json:"deployment_failure_discord_notifications,omitempty"`
-	StatusChange         *bool `json:"status_change_discord_notifications,omitempty"`
-	RestartLimitReached  *bool `json:"restart_limit_reached_discord_notifications,omitempty"`
-	BackupSuccess        *bool `json:"backup_success_discord_notifications,omitempty"`
-	BackupFailure        *bool `json:"backup_failure_discord_notifications,omitempty"`
-	ScheduledTaskSuccess *bool `json:"scheduled_task_success_discord_notifications,omitempty"`
-	ScheduledTaskFailure *bool `json:"scheduled_task_failure_discord_notifications,omitempty"`
-	DockerCleanupSuccess *bool `json:"docker_cleanup_success_discord_notifications,omitempty"`
-	DockerCleanupFailure *bool `json:"docker_cleanup_failure_discord_notifications,omitempty"`
-	ServerDiskUsage      *bool `json:"server_disk_usage_discord_notifications,omitempty"`
-	ServerReachable      *bool `json:"server_reachable_discord_notifications,omitempty"`
-	ServerUnreachable    *bool `json:"server_unreachable_discord_notifications,omitempty"`
-	ServerPatch          *bool `json:"server_patch_discord_notifications,omitempty"`
-	TraefikOutdated      *bool `json:"traefik_outdated_discord_notifications,omitempty"`
-	ImageVulnerabilities *bool `json:"image_vulnerabilities_discord_notifications,omitempty"`
+	DeploymentSuccess    *bool   `json:"deployment_success_discord_notifications,omitempty"`
+	DeploymentFailure    *bool   `json:"deployment_failure_discord_notifications,omitempty"`
+	StatusChange         *bool   `json:"status_change_discord_notifications,omitempty"`
+	RestartLimitReached  *bool   `json:"restart_limit_reached_discord_notifications,omitempty"`
+	BackupSuccess        *bool   `json:"backup_success_discord_notifications,omitempty"`
+	BackupFailure        *bool   `json:"backup_failure_discord_notifications,omitempty"`
+	ScheduledTaskSuccess *bool   `json:"scheduled_task_success_discord_notifications,omitempty"`
+	ScheduledTaskFailure *bool   `json:"scheduled_task_failure_discord_notifications,omitempty"`
+	DockerCleanupSuccess *bool   `json:"docker_cleanup_success_discord_notifications,omitempty"`
+	DockerCleanupFailure *bool   `json:"docker_cleanup_failure_discord_notifications,omitempty"`
+	ServerDiskUsage      *bool   `json:"server_disk_usage_discord_notifications,omitempty"`
+	ServerReachable      *bool   `json:"server_reachable_discord_notifications,omitempty"`
+	ServerUnreachable    *bool   `json:"server_unreachable_discord_notifications,omitempty"`
+	ServerPatch          *bool   `json:"server_patch_discord_notifications,omitempty"`
+	TraefikOutdated      *bool   `json:"traefik_outdated_discord_notifications,omitempty"`
+	ImageVulnerabilities *bool   `json:"image_vulnerabilities_discord_notifications,omitempty"`
+	ServerAutoUpdate     *bool   `json:"server_auto_update_discord_notifications,omitempty"`
+	PingText             *string `json:"discord_ping_text,omitempty"`
 }
 
 // SlackNotificationSettings is the current team's Slack notification config.
@@ -84,6 +88,7 @@ type SlackNotificationSettings struct {
 	ServerPatch          bool `json:"server_patch_slack_notifications"`
 	TraefikOutdated      bool `json:"traefik_outdated_slack_notifications"`
 	ImageVulnerabilities bool `json:"image_vulnerabilities_slack_notifications"`
+	ServerAutoUpdate     bool `json:"server_auto_update_slack_notifications"`
 }
 
 // UpdateSlackNotificationInput is the PATCH body for Slack notifications.
@@ -107,6 +112,7 @@ type UpdateSlackNotificationInput struct {
 	ServerPatch          *bool `json:"server_patch_slack_notifications,omitempty"`
 	TraefikOutdated      *bool `json:"traefik_outdated_slack_notifications,omitempty"`
 	ImageVulnerabilities *bool `json:"image_vulnerabilities_slack_notifications,omitempty"`
+	ServerAutoUpdate     *bool `json:"server_auto_update_slack_notifications,omitempty"`
 }
 
 // GetDiscordNotifications returns the current team's Discord settings.
@@ -123,6 +129,12 @@ func (c *Client) GetDiscordNotifications(ctx context.Context) (*DiscordNotificat
 // Requires Coolify >= v4.3.0.
 func (c *Client) UpdateDiscordNotifications(ctx context.Context, input UpdateDiscordNotificationInput) (*DiscordNotificationSettings, error) {
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48String("ping_text", &input.PingText); err != nil {
 		return nil, err
 	}
 	if jsonObjectEmpty(input) {
@@ -151,6 +163,9 @@ func (c *Client) UpdateSlackNotifications(ctx context.Context, input UpdateSlack
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
 		return nil, err
 	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
+		return nil, err
+	}
 	if jsonObjectEmpty(input) {
 		return c.GetSlackNotifications(ctx)
 	}
@@ -169,22 +184,24 @@ type WebhookNotificationSettings struct {
 	Enabled bool   `json:"webhook_enabled"`
 	Webhook string `json:"webhook_url,omitempty"`
 
-	DeploymentSuccess    bool `json:"deployment_success_webhook_notifications"`
-	DeploymentFailure    bool `json:"deployment_failure_webhook_notifications"`
-	StatusChange         bool `json:"status_change_webhook_notifications"`
-	RestartLimitReached  bool `json:"restart_limit_reached_webhook_notifications"`
-	BackupSuccess        bool `json:"backup_success_webhook_notifications"`
-	BackupFailure        bool `json:"backup_failure_webhook_notifications"`
-	ScheduledTaskSuccess bool `json:"scheduled_task_success_webhook_notifications"`
-	ScheduledTaskFailure bool `json:"scheduled_task_failure_webhook_notifications"`
-	DockerCleanupSuccess bool `json:"docker_cleanup_success_webhook_notifications"`
-	DockerCleanupFailure bool `json:"docker_cleanup_failure_webhook_notifications"`
-	ServerDiskUsage      bool `json:"server_disk_usage_webhook_notifications"`
-	ServerReachable      bool `json:"server_reachable_webhook_notifications"`
-	ServerUnreachable    bool `json:"server_unreachable_webhook_notifications"`
-	ServerPatch          bool `json:"server_patch_webhook_notifications"`
-	TraefikOutdated      bool `json:"traefik_outdated_webhook_notifications"`
-	ImageVulnerabilities bool `json:"image_vulnerabilities_webhook_notifications"`
+	DeploymentSuccess    bool   `json:"deployment_success_webhook_notifications"`
+	DeploymentFailure    bool   `json:"deployment_failure_webhook_notifications"`
+	StatusChange         bool   `json:"status_change_webhook_notifications"`
+	RestartLimitReached  bool   `json:"restart_limit_reached_webhook_notifications"`
+	BackupSuccess        bool   `json:"backup_success_webhook_notifications"`
+	BackupFailure        bool   `json:"backup_failure_webhook_notifications"`
+	ScheduledTaskSuccess bool   `json:"scheduled_task_success_webhook_notifications"`
+	ScheduledTaskFailure bool   `json:"scheduled_task_failure_webhook_notifications"`
+	DockerCleanupSuccess bool   `json:"docker_cleanup_success_webhook_notifications"`
+	DockerCleanupFailure bool   `json:"docker_cleanup_failure_webhook_notifications"`
+	ServerDiskUsage      bool   `json:"server_disk_usage_webhook_notifications"`
+	ServerReachable      bool   `json:"server_reachable_webhook_notifications"`
+	ServerUnreachable    bool   `json:"server_unreachable_webhook_notifications"`
+	ServerPatch          bool   `json:"server_patch_webhook_notifications"`
+	TraefikOutdated      bool   `json:"traefik_outdated_webhook_notifications"`
+	ImageVulnerabilities bool   `json:"image_vulnerabilities_webhook_notifications"`
+	ServerAutoUpdate     bool   `json:"server_auto_update_webhook_notifications"`
+	AuthorizationHeader  string `json:"webhook_authorization_header,omitempty"`
 }
 
 // UpdateWebhookNotificationInput is the PATCH body for webhook notifications.
@@ -192,22 +209,24 @@ type UpdateWebhookNotificationInput struct {
 	Enabled *bool   `json:"webhook_enabled,omitempty"`
 	Webhook *string `json:"webhook_url,omitempty"`
 
-	DeploymentSuccess    *bool `json:"deployment_success_webhook_notifications,omitempty"`
-	DeploymentFailure    *bool `json:"deployment_failure_webhook_notifications,omitempty"`
-	StatusChange         *bool `json:"status_change_webhook_notifications,omitempty"`
-	RestartLimitReached  *bool `json:"restart_limit_reached_webhook_notifications,omitempty"`
-	BackupSuccess        *bool `json:"backup_success_webhook_notifications,omitempty"`
-	BackupFailure        *bool `json:"backup_failure_webhook_notifications,omitempty"`
-	ScheduledTaskSuccess *bool `json:"scheduled_task_success_webhook_notifications,omitempty"`
-	ScheduledTaskFailure *bool `json:"scheduled_task_failure_webhook_notifications,omitempty"`
-	DockerCleanupSuccess *bool `json:"docker_cleanup_success_webhook_notifications,omitempty"`
-	DockerCleanupFailure *bool `json:"docker_cleanup_failure_webhook_notifications,omitempty"`
-	ServerDiskUsage      *bool `json:"server_disk_usage_webhook_notifications,omitempty"`
-	ServerReachable      *bool `json:"server_reachable_webhook_notifications,omitempty"`
-	ServerUnreachable    *bool `json:"server_unreachable_webhook_notifications,omitempty"`
-	ServerPatch          *bool `json:"server_patch_webhook_notifications,omitempty"`
-	TraefikOutdated      *bool `json:"traefik_outdated_webhook_notifications,omitempty"`
-	ImageVulnerabilities *bool `json:"image_vulnerabilities_webhook_notifications,omitempty"`
+	DeploymentSuccess    *bool   `json:"deployment_success_webhook_notifications,omitempty"`
+	DeploymentFailure    *bool   `json:"deployment_failure_webhook_notifications,omitempty"`
+	StatusChange         *bool   `json:"status_change_webhook_notifications,omitempty"`
+	RestartLimitReached  *bool   `json:"restart_limit_reached_webhook_notifications,omitempty"`
+	BackupSuccess        *bool   `json:"backup_success_webhook_notifications,omitempty"`
+	BackupFailure        *bool   `json:"backup_failure_webhook_notifications,omitempty"`
+	ScheduledTaskSuccess *bool   `json:"scheduled_task_success_webhook_notifications,omitempty"`
+	ScheduledTaskFailure *bool   `json:"scheduled_task_failure_webhook_notifications,omitempty"`
+	DockerCleanupSuccess *bool   `json:"docker_cleanup_success_webhook_notifications,omitempty"`
+	DockerCleanupFailure *bool   `json:"docker_cleanup_failure_webhook_notifications,omitempty"`
+	ServerDiskUsage      *bool   `json:"server_disk_usage_webhook_notifications,omitempty"`
+	ServerReachable      *bool   `json:"server_reachable_webhook_notifications,omitempty"`
+	ServerUnreachable    *bool   `json:"server_unreachable_webhook_notifications,omitempty"`
+	ServerPatch          *bool   `json:"server_patch_webhook_notifications,omitempty"`
+	TraefikOutdated      *bool   `json:"traefik_outdated_webhook_notifications,omitempty"`
+	ImageVulnerabilities *bool   `json:"image_vulnerabilities_webhook_notifications,omitempty"`
+	ServerAutoUpdate     *bool   `json:"server_auto_update_webhook_notifications,omitempty"`
+	AuthorizationHeader  *string `json:"webhook_authorization_header,omitempty"`
 }
 
 // PushoverNotificationSettings is the current team's Pushover notification config.
@@ -235,6 +254,7 @@ type PushoverNotificationSettings struct {
 	ServerPatch          bool `json:"server_patch_pushover_notifications"`
 	TraefikOutdated      bool `json:"traefik_outdated_pushover_notifications"`
 	ImageVulnerabilities bool `json:"image_vulnerabilities_pushover_notifications"`
+	ServerAutoUpdate     bool `json:"server_auto_update_pushover_notifications"`
 }
 
 // UpdatePushoverNotificationInput is the PATCH body for Pushover notifications.
@@ -259,6 +279,7 @@ type UpdatePushoverNotificationInput struct {
 	ServerPatch          *bool `json:"server_patch_pushover_notifications,omitempty"`
 	TraefikOutdated      *bool `json:"traefik_outdated_pushover_notifications,omitempty"`
 	ImageVulnerabilities *bool `json:"image_vulnerabilities_pushover_notifications,omitempty"`
+	ServerAutoUpdate     *bool `json:"server_auto_update_pushover_notifications,omitempty"`
 }
 
 // GetWebhookNotifications returns the current team's webhook settings.
@@ -275,6 +296,12 @@ func (c *Client) GetWebhookNotifications(ctx context.Context) (*WebhookNotificat
 // Requires Coolify >= v4.3.0.
 func (c *Client) UpdateWebhookNotifications(ctx context.Context, input UpdateWebhookNotificationInput) (*WebhookNotificationSettings, error) {
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48String("authorization_header", &input.AuthorizationHeader); err != nil {
 		return nil, err
 	}
 	if jsonObjectEmpty(input) {
@@ -301,6 +328,9 @@ func (c *Client) GetPushoverNotifications(ctx context.Context) (*PushoverNotific
 // Requires Coolify >= v4.3.0.
 func (c *Client) UpdatePushoverNotifications(ctx context.Context, input UpdatePushoverNotificationInput) (*PushoverNotificationSettings, error) {
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
 		return nil, err
 	}
 	if jsonObjectEmpty(input) {
@@ -352,6 +382,7 @@ type EmailNotificationSettings struct {
 	ServerPatch          bool   `json:"server_patch_email_notifications"`
 	TraefikOutdated      bool   `json:"traefik_outdated_email_notifications"`
 	ImageVulnerabilities bool   `json:"image_vulnerabilities_email_notifications"`
+	ServerAutoUpdate     bool   `json:"server_auto_update_email_notifications"`
 	ResendFromAddress    string `json:"resend_from_address,omitempty"`
 	ResendFromName       string `json:"resend_from_name,omitempty"`
 	// DeploymentCommitDetails includes git commit details in deployment
@@ -392,6 +423,7 @@ type UpdateEmailNotificationInput struct {
 	ServerPatch             *bool   `json:"server_patch_email_notifications,omitempty"`
 	TraefikOutdated         *bool   `json:"traefik_outdated_email_notifications,omitempty"`
 	ImageVulnerabilities    *bool   `json:"image_vulnerabilities_email_notifications,omitempty"`
+	ServerAutoUpdate        *bool   `json:"server_auto_update_email_notifications,omitempty"`
 	ResendFromAddress       *string `json:"resend_from_address,omitempty"`
 	ResendFromName          *string `json:"resend_from_name,omitempty"`
 	DeploymentCommitDetails *bool   `json:"deployment_commit_details_email_notifications,omitempty"`
@@ -422,6 +454,7 @@ type TelegramNotificationSettings struct {
 	ServerPatch          bool `json:"server_patch_telegram_notifications"`
 	TraefikOutdated      bool `json:"traefik_outdated_telegram_notifications"`
 	ImageVulnerabilities bool `json:"image_vulnerabilities_telegram_notifications"`
+	ServerAutoUpdate     bool `json:"server_auto_update_telegram_notifications"`
 
 	ThreadDeploymentSuccess    string `json:"telegram_notifications_deployment_success_thread_id,omitempty"`
 	ThreadDeploymentFailure    string `json:"telegram_notifications_deployment_failure_thread_id,omitempty"`
@@ -439,6 +472,7 @@ type TelegramNotificationSettings struct {
 	ThreadServerPatch          string `json:"telegram_notifications_server_patch_thread_id,omitempty"`
 	ThreadTraefikOutdated      string `json:"telegram_notifications_traefik_outdated_thread_id,omitempty"`
 	ThreadImageVulnerabilities string `json:"telegram_notifications_image_vulnerabilities_thread_id,omitempty"`
+	ThreadServerAutoUpdate     string `json:"telegram_notifications_server_auto_update_thread_id,omitempty"`
 }
 
 // UpdateTelegramNotificationInput is the PATCH body for Telegram notifications.
@@ -463,6 +497,7 @@ type UpdateTelegramNotificationInput struct {
 	ServerPatch          *bool `json:"server_patch_telegram_notifications,omitempty"`
 	TraefikOutdated      *bool `json:"traefik_outdated_telegram_notifications,omitempty"`
 	ImageVulnerabilities *bool `json:"image_vulnerabilities_telegram_notifications,omitempty"`
+	ServerAutoUpdate     *bool `json:"server_auto_update_telegram_notifications,omitempty"`
 
 	ThreadDeploymentSuccess    *string `json:"telegram_notifications_deployment_success_thread_id,omitempty"`
 	ThreadDeploymentFailure    *string `json:"telegram_notifications_deployment_failure_thread_id,omitempty"`
@@ -480,6 +515,7 @@ type UpdateTelegramNotificationInput struct {
 	ThreadServerPatch          *string `json:"telegram_notifications_server_patch_thread_id,omitempty"`
 	ThreadTraefikOutdated      *string `json:"telegram_notifications_traefik_outdated_thread_id,omitempty"`
 	ThreadImageVulnerabilities *string `json:"telegram_notifications_image_vulnerabilities_thread_id,omitempty"`
+	ThreadServerAutoUpdate     *string `json:"telegram_notifications_server_auto_update_thread_id,omitempty"`
 }
 
 // GetEmailNotifications returns the current team's email settings. Coolify >= v4.3.0.
@@ -500,6 +536,9 @@ func (c *Client) UpdateEmailNotifications(ctx context.Context, input UpdateEmail
 		input.DeploymentCommitDetails = nil
 	}
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
+		return nil, err
+	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
 		return nil, err
 	}
 	if err := c.rejectCoolify47String("resend_from_address", &input.ResendFromAddress); err != nil {
@@ -532,7 +571,13 @@ func (c *Client) UpdateTelegramNotifications(ctx context.Context, input UpdateTe
 	if err := c.omitCoolify47Bool(&input.ImageVulnerabilities); err != nil {
 		return nil, err
 	}
+	if err := c.omitCoolify48Bool("server_auto_update", &input.ServerAutoUpdate); err != nil {
+		return nil, err
+	}
 	c.omitCoolify47String(&input.ThreadImageVulnerabilities)
+	if err := c.omitCoolify48String("thread_server_auto_update", &input.ThreadServerAutoUpdate); err != nil {
+		return nil, err
+	}
 	if jsonObjectEmpty(input) {
 		return c.GetTelegramNotifications(ctx)
 	}
@@ -656,6 +701,47 @@ func (c *Client) UpdateNtfyNotifications(ctx context.Context, input UpdateNtfyNo
 		return nil, fmt.Errorf("updating ntfy notifications: %w", err)
 	}
 	return &r, nil
+}
+
+// supportsCoolify48Field is false when the version is empty or below 4.8.0.
+// Empty must not send these keys: a 4.7 server returns 422.
+// SupportsCoolify48 reports whether v4.8 notification fields can be sent.
+// An empty version is false so a 4.7 server is not sent keys it rejects.
+func (c *Client) SupportsCoolify48() bool {
+	if c == nil || strings.TrimSpace(c.CoolifyVersion) == "" {
+		return false
+	}
+	return IsVersionAtLeast(c.CoolifyVersion, "4.8.0")
+}
+
+func (c *Client) omitCoolify48Bool(name string, v **bool) error {
+	if v == nil || *v == nil || c.SupportsCoolify48() {
+		return nil
+	}
+	if **v {
+		ver := c.CoolifyVersion
+		if ver == "" {
+			ver = "unknown"
+		}
+		return fmt.Errorf("this Coolify instance (%s) does not accept %s (added in Coolify v4.8.0). Remove %s, or upgrade Coolify before setting it to true", ver, name, name)
+	}
+	*v = nil
+	return nil
+}
+
+func (c *Client) omitCoolify48String(name string, v **string) error {
+	if v == nil || *v == nil || c.SupportsCoolify48() {
+		return nil
+	}
+	if strings.TrimSpace(**v) != "" {
+		ver := c.CoolifyVersion
+		if ver == "" {
+			ver = "unknown"
+		}
+		return fmt.Errorf("this Coolify instance (%s) does not accept %s (added in Coolify v4.8.0). Remove %s, or upgrade Coolify", ver, name, name)
+	}
+	*v = nil
+	return nil
 }
 
 // omitCoolify47Bool drops image_vulnerabilities on Coolify before v4.7.0.

@@ -34,15 +34,16 @@ type envVarListModel struct {
 }
 
 type envVarItemModel struct {
-	UUID        types.String `tfsdk:"uuid"`
-	Key         types.String `tfsdk:"key"`
-	Value       types.String `tfsdk:"value"`
-	IsPreview   types.Bool   `tfsdk:"is_preview"`
-	IsBuild     types.Bool   `tfsdk:"is_build"`
-	IsRuntime   types.Bool   `tfsdk:"is_runtime"`
-	IsLiteral   types.Bool   `tfsdk:"is_literal"`
-	IsMultiline types.Bool   `tfsdk:"is_multiline"`
-	Comment     types.String `tfsdk:"comment"`
+	UUID            types.String `tfsdk:"uuid"`
+	Key             types.String `tfsdk:"key"`
+	Value           types.String `tfsdk:"value"`
+	IsPreview       types.Bool   `tfsdk:"is_preview"`
+	IsBuild         types.Bool   `tfsdk:"is_build"`
+	IsRuntime       types.Bool   `tfsdk:"is_runtime"`
+	IsLiteral       types.Bool   `tfsdk:"is_literal"`
+	IsMultiline     types.Bool   `tfsdk:"is_multiline"`
+	Comment         types.String `tfsdk:"comment"`
+	ComposeServices types.List   `tfsdk:"compose_services"`
 }
 
 // dsParentTypeAndUUID resolves which parent UUID attribute is set and returns
@@ -96,15 +97,16 @@ func (d *envVarListDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 				Computed:            true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"uuid":         schema.StringAttribute{MarkdownDescription: "The UUID of the environment variable.", Computed: true},
-						"key":          schema.StringAttribute{MarkdownDescription: "The variable name.", Computed: true},
-						"value":        schema.StringAttribute{MarkdownDescription: "The variable value.", Computed: true, Sensitive: true},
-						"is_preview":   schema.BoolAttribute{MarkdownDescription: "Whether available in preview deployments.", Computed: true},
-						"is_build":     schema.BoolAttribute{MarkdownDescription: "Whether available at build time (applications).", Computed: true},
-						"is_runtime":   schema.BoolAttribute{MarkdownDescription: "Whether available at runtime (applications).", Computed: true},
-						"is_literal":   schema.BoolAttribute{MarkdownDescription: "Whether the value is literal.", Computed: true},
-						"is_multiline": schema.BoolAttribute{MarkdownDescription: "Whether the value is multiline.", Computed: true},
-						"comment":      schema.StringAttribute{MarkdownDescription: "Optional comment.", Computed: true},
+						"uuid":             schema.StringAttribute{MarkdownDescription: "The UUID of the environment variable.", Computed: true},
+						"key":              schema.StringAttribute{MarkdownDescription: "The variable name.", Computed: true},
+						"value":            schema.StringAttribute{MarkdownDescription: "The variable value.", Computed: true, Sensitive: true},
+						"is_preview":       schema.BoolAttribute{MarkdownDescription: "Whether available in preview deployments.", Computed: true},
+						"is_build":         schema.BoolAttribute{MarkdownDescription: "Whether available at build time (applications).", Computed: true},
+						"is_runtime":       schema.BoolAttribute{MarkdownDescription: "Whether available at runtime (applications).", Computed: true},
+						"is_literal":       schema.BoolAttribute{MarkdownDescription: "Whether the value is literal.", Computed: true},
+						"is_multiline":     schema.BoolAttribute{MarkdownDescription: "Whether the value is multiline.", Computed: true},
+						"comment":          schema.StringAttribute{MarkdownDescription: "Optional comment.", Computed: true},
+						"compose_services": schema.ListAttribute{MarkdownDescription: "Docker Compose services that receive this variable. Null when Coolify omits the key.", Computed: true, ElementType: types.StringType},
 					},
 				},
 			},
@@ -113,6 +115,17 @@ func (d *envVarListDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			"filter": filter.Block(),
 		},
 	}
+}
+
+func composeServicesFromAPI(ctx context.Context, values []string) types.List {
+	if values == nil {
+		return types.ListNull(types.StringType)
+	}
+	list, err := types.ListValueFrom(ctx, types.StringType, values)
+	if err != nil {
+		return types.ListNull(types.StringType)
+	}
+	return list
 }
 
 func (d *envVarListDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -168,15 +181,16 @@ func (d *envVarListDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	items := make([]envVarItemModel, len(envVars))
 	for i, ev := range envVars {
 		items[i] = envVarItemModel{
-			UUID:        types.StringValue(ev.UUID),
-			Key:         types.StringValue(ev.Key),
-			Value:       types.StringValue(ev.Value),
-			IsPreview:   types.BoolValue(ev.IsPreview),
-			IsBuild:     types.BoolValue(ev.IsBuild),
-			IsRuntime:   types.BoolValue(ev.IsRuntime),
-			IsLiteral:   types.BoolValue(ev.IsLiteral),
-			IsMultiline: types.BoolValue(ev.IsMultiline),
-			Comment:     types.StringValue(ev.Comment),
+			UUID:            types.StringValue(ev.UUID),
+			Key:             types.StringValue(ev.Key),
+			Value:           types.StringValue(ev.Value),
+			IsPreview:       types.BoolValue(ev.IsPreview),
+			IsBuild:         types.BoolValue(ev.IsBuild),
+			IsRuntime:       types.BoolValue(ev.IsRuntime),
+			IsLiteral:       types.BoolValue(ev.IsLiteral),
+			IsMultiline:     types.BoolValue(ev.IsMultiline),
+			Comment:         types.StringValue(ev.Comment),
+			ComposeServices: composeServicesFromAPI(ctx, ev.ComposeServices),
 		}
 	}
 	config.EnvironmentVariables = items

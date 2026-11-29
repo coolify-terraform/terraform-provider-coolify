@@ -38,6 +38,7 @@ output "notifications" {
 - `restart_limit_reached` (Boolean) Whether Telegram notifications are sent for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14).
 - `scheduled_task_failure` (Boolean) Whether Telegram notifications are sent for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether Telegram notifications are sent for scheduled task success events.
+- `server_auto_update` (Boolean) Whether Telegram notifications are sent for server auto-update events.
 - `server_disk_usage` (Boolean) Whether Telegram notifications are sent for server disk usage events.
 - `server_patch` (Boolean) Whether Telegram notifications are sent for server patch events.
 - `server_reachable` (Boolean) Whether Telegram notifications are sent for server reachable events.
@@ -53,6 +54,7 @@ output "notifications" {
 - `thread_restart_limit_reached` (String, Sensitive) Forum thread ID for restart_limit_reached events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
 - `thread_scheduled_task_failure` (String, Sensitive) Forum thread ID for scheduled_task_failure events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
 - `thread_scheduled_task_success` (String, Sensitive) Forum thread ID for scheduled_task_success events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
+- `thread_server_auto_update` (String, Sensitive) Forum thread ID for server_auto_update events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
 - `thread_server_disk_usage` (String, Sensitive) Forum thread ID for server_disk_usage events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
 - `thread_server_patch` (String, Sensitive) Forum thread ID for server_patch events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).
 - `thread_server_reachable` (String, Sensitive) Forum thread ID for server_reachable events. Coolify may omit this unless the API token can read sensitive fields (`read:sensitive` or root).

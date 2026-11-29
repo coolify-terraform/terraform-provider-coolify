@@ -160,6 +160,19 @@ type Application struct {
 	IsAutoCancelQueuedDeploymentsEnabled   *bool `json:"is_auto_cancel_queued_deployments_enabled,omitempty"`
 	IsAutoCancelBuildingDeploymentsEnabled *bool `json:"is_auto_cancel_building_deployments_enabled,omitempty"`
 	IsImageScanEnabled                     *bool `json:"is_image_scan_enabled,omitempty"`
+	// Coolify >= v4.8.0. Pointers stay nil when an older GET omits the key.
+	// Replicas is 1-20. Load balancer strategy is round_robin,
+	// least_connections, least_time, or client_ip. Docker Compose does not
+	// use replicas or the strategy. StickySessionMaxAge null lasts until
+	// the browser closes. IPAllowlist empty allows every client.
+	Replicas                              *int64  `json:"replicas,omitempty"`
+	LoadBalancerStrategy                  *string `json:"load_balancer_strategy,omitempty"`
+	IsStickySessionEnabled                *bool   `json:"is_sticky_session_enabled,omitempty"`
+	StickySessionCookieName               *string `json:"sticky_session_cookie_name,omitempty"`
+	StickySessionMaxAge                   *int64  `json:"sticky_session_max_age,omitempty"`
+	IsPRDeploymentsPublicApprovalRequired *bool   `json:"is_pr_deployments_public_approval_required,omitempty"`
+	UseProductionValuesInPreviews         *bool   `json:"use_production_values_in_previews,omitempty"`
+	IPAllowlist                           *string `json:"ip_allowlist,omitempty"`
 	// GiteaAppUUID is the Gitea source on create and on update (Coolify >= v4.7.0).
 	GiteaAppUUID *string `json:"gitea_app_uuid,omitempty"`
 	// NoindexDomains is the subset of domains served with X-Robots-Tag noindex
@@ -320,6 +333,8 @@ type ApplicationSettings struct {
 	IsAutoCancelQueuedDeploymentsEnabled   *bool  `json:"is_auto_cancel_queued_deployments_enabled,omitempty"`
 	IsAutoCancelBuildingDeploymentsEnabled *bool  `json:"is_auto_cancel_building_deployments_enabled,omitempty"`
 	IsImageScanEnabled                     *bool  `json:"is_image_scan_enabled,omitempty"`
+	IsPRDeploymentsPublicApprovalRequired  *bool  `json:"is_pr_deployments_public_approval_required,omitempty"`
+	UseProductionValuesInPreviews          *bool  `json:"use_production_values_in_previews,omitempty"`
 }
 
 // PromoteSettings copies nested settings onto top-level Application fields when unset.
@@ -380,6 +395,8 @@ func (a *Application) PromoteSettings() {
 	promoteBool(&a.IsAutoCancelQueuedDeploymentsEnabled, s.IsAutoCancelQueuedDeploymentsEnabled)
 	promoteBool(&a.IsAutoCancelBuildingDeploymentsEnabled, s.IsAutoCancelBuildingDeploymentsEnabled)
 	promoteBool(&a.IsImageScanEnabled, s.IsImageScanEnabled)
+	promoteBool(&a.IsPRDeploymentsPublicApprovalRequired, s.IsPRDeploymentsPublicApprovalRequired)
+	promoteBool(&a.UseProductionValuesInPreviews, s.UseProductionValuesInPreviews)
 }
 
 func promoteBool(dst **bool, src *bool) {
@@ -510,6 +527,15 @@ type UpdateApplicationInput struct {
 	IsAutoCancelQueuedDeploymentsEnabled   *bool   `json:"is_auto_cancel_queued_deployments_enabled,omitempty"`
 	IsAutoCancelBuildingDeploymentsEnabled *bool   `json:"is_auto_cancel_building_deployments_enabled,omitempty"`
 	IsImageScanEnabled                     *bool   `json:"is_image_scan_enabled,omitempty"`
+	// Coolify >= v4.8.0. clearApplicationSettingsV48 drops these below 4.8.
+	Replicas                              *int64  `json:"replicas,omitempty"`
+	LoadBalancerStrategy                  *string `json:"load_balancer_strategy,omitempty"`
+	IsStickySessionEnabled                *bool   `json:"is_sticky_session_enabled,omitempty"`
+	StickySessionCookieName               *string `json:"sticky_session_cookie_name,omitempty"`
+	StickySessionMaxAge                   *int64  `json:"sticky_session_max_age,omitempty"`
+	IsPRDeploymentsPublicApprovalRequired *bool   `json:"is_pr_deployments_public_approval_required,omitempty"`
+	UseProductionValuesInPreviews         *bool   `json:"use_production_values_in_previews,omitempty"`
+	IPAllowlist                           *string `json:"ip_allowlist,omitempty"`
 	// Extended health checks
 	HealthCheckCommand      *string `json:"health_check_command,omitempty"`
 	HealthCheckHost         *string `json:"health_check_host,omitempty"`
@@ -672,6 +698,9 @@ func (c *Client) UpdateApplication(ctx context.Context, uuid string, input Updat
 	if !c.SupportsCoolify47() {
 		input.clearApplicationSettingsV47()
 	}
+	if !c.SupportsCoolify48() {
+		input.clearApplicationSettingsV48()
+	}
 	// github_app_uuid is create-only. Coolify 4.5.0 lists it on update,
 	// but changing the app still replaces the application.
 	input.GitHubAppUUID = nil
@@ -810,6 +839,18 @@ func (i *UpdateApplicationInput) clearApplicationSettingsV47() {
 	i.IsImageScanEnabled = nil
 }
 
+// clearApplicationSettingsV48 drops Coolify >= v4.8.0 write keys.
+func (i *UpdateApplicationInput) clearApplicationSettingsV48() {
+	i.Replicas = nil
+	i.LoadBalancerStrategy = nil
+	i.IsStickySessionEnabled = nil
+	i.StickySessionCookieName = nil
+	i.StickySessionMaxAge = nil
+	i.IsPRDeploymentsPublicApprovalRequired = nil
+	i.UseProductionValuesInPreviews = nil
+	i.IPAllowlist = nil
+}
+
 // HasOnlyApplicationSettings reports whether the payload would be empty once
 // all version-gated settings fields (v4.2.0 and v4.3.0) are dropped. Callers
 // use it to skip a PATCH that the gate would reduce to `{}`.
@@ -862,6 +903,14 @@ func (i UpdateApplicationInput) HasOnlyApplicationSettingsV46() bool {
 func (i UpdateApplicationInput) HasOnlyApplicationSettingsV47() bool {
 	stripped := i
 	stripped.clearApplicationSettingsV47()
+	return i.encodedFieldCount() > 0 && stripped.encodedFieldCount() == 0
+}
+
+// HasOnlyApplicationSettingsV48 reports whether the payload would be empty
+// once the v4.8.0 gated fields are dropped.
+func (i UpdateApplicationInput) HasOnlyApplicationSettingsV48() bool {
+	stripped := i
+	stripped.clearApplicationSettingsV48()
 	return i.encodedFieldCount() > 0 && stripped.encodedFieldCount() == 0
 }
 

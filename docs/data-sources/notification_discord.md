@@ -35,9 +35,11 @@ output "notifications" {
 - `id` (String) Identifier. Always `current` (team is implied by the API token).
 - `image_vulnerabilities` (Boolean) Whether Discord notifications are sent for image vulnerabilities events. Requires Coolify >= v4.7.0.
 - `ping_enabled` (Boolean) Whether Discord @here / role pings are enabled.
+- `ping_text` (String, Sensitive) Discord ping text. Requires Coolify >= v4.8.0. Coolify may omit this unless the API token can read sensitive fields.
 - `restart_limit_reached` (Boolean) Whether Discord notifications are sent for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14).
 - `scheduled_task_failure` (Boolean) Whether Discord notifications are sent for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether Discord notifications are sent for scheduled task success events.
+- `server_auto_update` (Boolean) Whether Discord notifications are sent for server auto-update events.
 - `server_disk_usage` (Boolean) Whether Discord notifications are sent for server disk usage events.
 - `server_patch` (Boolean) Whether Discord notifications are sent for server patch events.
 - `server_reachable` (Boolean) Whether Discord notifications are sent for server reachable events.

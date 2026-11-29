@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -38,19 +39,21 @@ type environmentVariableResource struct {
 
 // environmentVariableResourceModel maps the resource schema to Go types.
 type environmentVariableResourceModel struct {
-	UUID            types.String `tfsdk:"uuid"`
-	ApplicationUUID types.String `tfsdk:"application_uuid"`
-	ServiceUUID     types.String `tfsdk:"service_uuid"`
-	DatabaseUUID    types.String `tfsdk:"database_uuid"`
-	Key             types.String `tfsdk:"key"`
-	Value           types.String `tfsdk:"value"`
-	IsPreview       types.Bool   `tfsdk:"is_preview"`
-	IsBuild         types.Bool   `tfsdk:"is_build"`
-	IsRuntime       types.Bool   `tfsdk:"is_runtime"`
-	IsLiteral       types.Bool   `tfsdk:"is_literal"`
-	IsMultiline     types.Bool   `tfsdk:"is_multiline"`
-	IsShownOnce     types.Bool   `tfsdk:"is_shown_once"`
-	Comment         types.String `tfsdk:"comment"`
+	UUID               types.String `tfsdk:"uuid"`
+	ApplicationUUID    types.String `tfsdk:"application_uuid"`
+	ServiceUUID        types.String `tfsdk:"service_uuid"`
+	DatabaseUUID       types.String `tfsdk:"database_uuid"`
+	Key                types.String `tfsdk:"key"`
+	Value              types.String `tfsdk:"value"`
+	IsPreview          types.Bool   `tfsdk:"is_preview"`
+	IsBuild            types.Bool   `tfsdk:"is_build"`
+	IsRuntime          types.Bool   `tfsdk:"is_runtime"`
+	IsLiteral          types.Bool   `tfsdk:"is_literal"`
+	IsMultiline        types.Bool   `tfsdk:"is_multiline"`
+	IsShownOnce        types.Bool   `tfsdk:"is_shown_once"`
+	Comment            types.String `tfsdk:"comment"`
+	ComposeServices    types.List   `tfsdk:"compose_services"`
+	CopyValueToPreview types.Bool   `tfsdk:"copy_value_to_preview"`
 }
 
 // NewResource returns a new environmentVariableResource instance.
@@ -69,7 +72,8 @@ func (r *environmentVariableResource) Schema(_ context.Context, _ resource.Schem
 			"provide a singular GET endpoint for environment variables. Large numbers of these resources " +
 			"on a single parent resource may cause slower plan/apply times due to this API limitation.\n\n" +
 			"`is_build` and `is_runtime` are **application-only** (Coolify `is_buildtime` / `is_runtime`). " +
-			"`is_literal`, `is_multiline`, and `comment` are supported for applications, services, and databases.",
+			"`is_literal`, `is_multiline`, and `comment` are supported for applications, services, and databases. " +
+			"`compose_services` and `copy_value_to_preview` require Coolify >= v4.8.0 and an application.",
 		Attributes: map[string]schema.Attribute{
 			"uuid": schema.StringAttribute{
 				MarkdownDescription: "The unique identifier of the environment variable.",
@@ -168,6 +172,19 @@ func (r *environmentVariableResource) Schema(_ context.Context, _ resource.Schem
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 				Validators:          []validator.String{stringvalidator.LengthAtMost(256)},
 			},
+			"compose_services": schema.ListAttribute{
+				MarkdownDescription: "Docker Compose services that receive this variable. An empty list means every service. Only for application environment variables. Requires Coolify >= v4.8.0. On older instances the provider keeps the value in state and does not send it.",
+				Optional:            true,
+				Computed:            true,
+				ElementType:         types.StringType,
+				PlanModifiers:       []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+			},
+			"copy_value_to_preview": schema.BoolAttribute{
+				MarkdownDescription: "Only for a new production application variable. False leaves the preview copy empty. True or omitted uses the application's use_production_values_in_previews setting. Not sent on update. Requires Coolify >= v4.8.0. The API does not return this value.",
+				Optional:            true,
+				Computed:            true,
+				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
 		},
 	}
 }
@@ -217,6 +234,7 @@ func (r *environmentVariableResource) ValidateConfig(ctx context.Context, req re
 		}
 	}
 	rejectPreviewOutsideApplication(&config, &resp.Diagnostics)
+	rejectCoolify48EnvOutsideApplication(&config, &resp.Diagnostics)
 }
 
 // rejectPreviewOutsideApplication stops is_preview=true on a service or
@@ -271,6 +289,90 @@ func parentLabel(slug string) string {
 	}
 }
 
+func rejectCoolify48EnvOutsideApplication(config *environmentVariableResourceModel, diags *diag.Diagnostics) {
+	if diags == nil || config == nil || applicationScoped(config) {
+		return
+	}
+	if composeConfigured(config.ComposeServices) {
+		diags.AddAttributeError(path.Root("compose_services"), "Unsupported environment variable scope", "`compose_services` is only stored for application environment variables.")
+	}
+	if !config.CopyValueToPreview.IsNull() && !config.CopyValueToPreview.IsUnknown() {
+		diags.AddAttributeError(path.Root("copy_value_to_preview"), "Unsupported environment variable scope", "`copy_value_to_preview` is only stored for application environment variables.")
+	}
+}
+
+func applicationScoped(config *environmentVariableResourceModel) bool {
+	return !config.ApplicationUUID.IsNull() && config.ServiceUUID.IsNull() && config.DatabaseUUID.IsNull()
+}
+
+func composeConfigured(v types.List) bool {
+	return !v.IsNull() && !v.IsUnknown()
+}
+
+func warnEnvCoolify48(c *client.Client, plan environmentVariableResourceModel, diags *diag.Diagnostics) {
+	if diags == nil || (c != nil && c.SupportsCoolify48()) {
+		return
+	}
+	if !composeConfigured(plan.ComposeServices) && (plan.CopyValueToPreview.IsNull() || plan.CopyValueToPreview.IsUnknown()) {
+		return
+	}
+	ver := "unknown"
+	if c != nil && c.CoolifyVersion != "" {
+		ver = c.CoolifyVersion
+	}
+	diags.AddWarning(
+		"Coolify version cannot write environment variable preview fields",
+		fmt.Sprintf("This Coolify instance (%s) is older than v4.8.0. compose_services and copy_value_to_preview stay in state and are not sent.", ver),
+	)
+}
+
+func composeServicesList(ctx context.Context, values []string) types.List {
+	list, err := types.ListValueFrom(ctx, types.StringType, values)
+	if err != nil {
+		return types.ListNull(types.StringType)
+	}
+	return list
+}
+
+// applyComposeServices keeps the configured order when GET returns the same
+// names. Coolify stores a JSON array, so a later read can reorder it.
+func applyComposeServices(ctx context.Context, api []string, dst *types.List) {
+	if dst == nil {
+		return
+	}
+	if api == nil {
+		if dst.IsUnknown() {
+			*dst = types.ListNull(types.StringType)
+		}
+		return
+	}
+	if dst.IsNull() || dst.IsUnknown() || !sameComposeServiceSet(ctx, *dst, api) {
+		*dst = composeServicesList(ctx, api)
+	}
+}
+
+func sameComposeServiceSet(ctx context.Context, configured types.List, api []string) bool {
+	var names []string
+	if diags := configured.ElementsAs(ctx, &names, false); diags.HasError() {
+		return false
+	}
+	if len(names) != len(api) {
+		return false
+	}
+	counts := make(map[string]int, len(api))
+	for _, name := range api {
+		counts[name]++
+	}
+	for _, name := range names {
+		n := counts[name]
+		if n == 0 {
+			return false
+		}
+		counts[name] = n - 1
+	}
+	return true
+}
+
 func parentTypeAndUUID(m *environmentVariableResourceModel) (string, string, bool) {
 	if !m.ApplicationUUID.IsNull() && !m.ApplicationUUID.IsUnknown() {
 		return "applications", m.ApplicationUUID.ValueString(), true
@@ -313,7 +415,7 @@ func stringPtrIfKnown(v types.String) *string {
 // forUpdate must be true on PATCH: Coolify application update uses
 // is_literal ?? false and assigns is_multiline without has(), so omitting
 // those keys would clear them.
-func writeOptsFromPlan(parentType string, plan *environmentVariableResourceModel, forUpdate bool) *client.EnvVarWriteOpts {
+func writeOptsFromPlan(ctx context.Context, parentType string, plan *environmentVariableResourceModel, forUpdate bool) *client.EnvVarWriteOpts {
 	opts := &client.EnvVarWriteOpts{
 		Comment:     stringPtrIfKnown(plan.Comment),
 		IsShownOnce: boolPtrIfKnown(plan.IsShownOnce),
@@ -329,8 +431,23 @@ func writeOptsFromPlan(parentType string, plan *environmentVariableResourceModel
 	if parentType == "applications" {
 		opts.IsBuild = boolPtrIfKnown(plan.IsBuild)
 		opts.IsRuntime = boolPtrIfKnown(plan.IsRuntime)
+		opts.ComposeServices = stringSliceIfKnown(ctx, plan.ComposeServices)
+		if !forUpdate {
+			opts.CopyValueToPreview = boolPtrIfKnown(plan.CopyValueToPreview)
+		}
 	}
 	return opts
+}
+
+func stringSliceIfKnown(ctx context.Context, v types.List) *[]string {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	var out []string
+	if err := v.ElementsAs(ctx, &out, false); err != nil {
+		return nil
+	}
+	return &out
 }
 
 // applyCreateDefaults fills Optional+Computed fields after create when the
@@ -365,9 +482,19 @@ func applyCreateDefaults(parentType string, plan *environmentVariableResourceMod
 	if plan.Comment.IsNull() || plan.Comment.IsUnknown() {
 		plan.Comment = types.StringValue("")
 	}
+	normalizeEnv48Defaults(plan)
 }
 
-func flattenEnvToModel(parentType string, ev client.EnvironmentVariable, state *environmentVariableResourceModel) {
+func normalizeEnv48Defaults(plan *environmentVariableResourceModel) {
+	if plan.ComposeServices.IsNull() || plan.ComposeServices.IsUnknown() {
+		plan.ComposeServices = types.ListNull(types.StringType)
+	}
+	if plan.CopyValueToPreview.IsUnknown() {
+		plan.CopyValueToPreview = types.BoolNull()
+	}
+}
+
+func flattenEnvToModel(ctx context.Context, parentType string, ev client.EnvironmentVariable, state *environmentVariableResourceModel) {
 	priorValue := ""
 	if !state.Value.IsNull() && !state.Value.IsUnknown() {
 		priorValue = state.Value.ValueString()
@@ -387,6 +514,10 @@ func flattenEnvToModel(parentType string, ev client.EnvironmentVariable, state *
 	state.IsMultiline = types.BoolValue(ev.IsMultiline)
 	state.IsShownOnce = types.BoolValue(ev.IsShownOnce)
 	state.Comment = types.StringValue(ev.Comment)
+	applyComposeServices(ctx, ev.ComposeServices, &state.ComposeServices)
+	if state.CopyValueToPreview.IsUnknown() {
+		state.CopyValueToPreview = types.BoolNull()
+	}
 }
 
 func (r *environmentVariableResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -414,7 +545,8 @@ func (r *environmentVariableResource) Create(ctx context.Context, req resource.C
 		Value:     plan.Value.ValueString(),
 		IsPreview: isPreview,
 	}
-	opts := writeOptsFromPlan(parentType, &plan, false)
+	warnEnvCoolify48(r.client, plan, &resp.Diagnostics)
+	opts := writeOptsFromPlan(ctx, parentType, &plan, false)
 
 	createResp, err := r.client.CreateEnvVar(ctx, parentType, parentUUID, ev, opts)
 	if err != nil {
@@ -464,7 +596,7 @@ func (r *environmentVariableResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
-	flattenEnvToModel(parentType, ev, &state)
+	flattenEnvToModel(ctx, parentType, ev, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -539,7 +671,8 @@ func (r *environmentVariableResource) Update(ctx context.Context, req resource.U
 		Value:     plan.Value.ValueString(),
 		IsPreview: plan.IsPreview.ValueBool(),
 	}
-	opts := writeOptsFromPlan(parentType, &plan, true)
+	warnEnvCoolify48(r.client, plan, &resp.Diagnostics)
+	opts := writeOptsFromPlan(ctx, parentType, &plan, true)
 
 	if err := r.client.UpdateEnvVar(ctx, parentType, parentUUID, ev, opts); err != nil {
 		resp.Diagnostics.AddError("Error updating environment variable", fmt.Sprintf("%s %s env var %s: %s", parentLabel(parentType), parentUUID, plan.UUID.ValueString(), err))
@@ -577,12 +710,12 @@ func (r *environmentVariableResource) adoptOrCreatePreviewRow(ctx context.Contex
 	}
 	written := client.EnvironmentVariable{Key: key, Value: plan.Value.ValueString(), IsPreview: want}
 	if twinUUID != "" {
-		if err := r.client.UpdateEnvVar(ctx, "applications", parentUUID, written, writeOptsFromPlan("applications", plan, true)); err != nil {
+		if err := r.client.UpdateEnvVar(ctx, "applications", parentUUID, written, writeOptsFromPlan(ctx, "applications", plan, true)); err != nil {
 			return err
 		}
 		plan.UUID = types.StringValue(twinUUID)
 	} else {
-		created, err := r.client.CreateEnvVar(ctx, "applications", parentUUID, written, writeOptsFromPlan("applications", plan, false))
+		created, err := r.client.CreateEnvVar(ctx, "applications", parentUUID, written, writeOptsFromPlan(ctx, "applications", plan, false))
 		if err != nil {
 			return err
 		}

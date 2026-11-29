@@ -3,12 +3,12 @@
 page_title: "coolify_server_image_scanning Resource - coolify"
 subcategory: ""
 description: |-
-  Manages image vulnerability scanning for one Coolify server (GET/PATCH /servers/{uuid}/image-scanning). Requires Coolify >= v4.7.0. Turning scanning on prepares the scanner on the server in the background. Memory requires Coolify >= v4.7.2. CPU and Syft/Grype time limits require Coolify >= v4.7.3. Destroy turns scanning off. The scanner state fields are read-only.
+  Manages image vulnerability scanning for one Coolify server (GET/PATCH /servers/{uuid}/image-scanning). Requires Coolify >= v4.7.0. Turning scanning on prepares the scanner on the server in the background. Memory requires Coolify >= v4.7.2. CPU and Syft/Grype time limits require Coolify >= v4.7.3. Rescan frequency requires Coolify >= v4.8.0. Destroy turns scanning off. The scanner state fields are read-only.
 ---
 
 # coolify_server_image_scanning (Resource)
 
-Manages image vulnerability scanning for one Coolify server (`GET`/`PATCH /servers/{uuid}/image-scanning`). Requires Coolify >= v4.7.0. Turning scanning on prepares the scanner on the server in the background. Memory requires Coolify >= v4.7.2. CPU and Syft/Grype time limits require Coolify >= v4.7.3. Destroy turns scanning off. The scanner state fields are read-only.
+Manages image vulnerability scanning for one Coolify server (`GET`/`PATCH /servers/{uuid}/image-scanning`). Requires Coolify >= v4.7.0. Turning scanning on prepares the scanner on the server in the background. Memory requires Coolify >= v4.7.2. CPU and Syft/Grype time limits require Coolify >= v4.7.3. Rescan frequency requires Coolify >= v4.8.0. Destroy turns scanning off. The scanner state fields are read-only.
 
 ## Example Usage
 
@@ -36,6 +36,7 @@ resource "coolify_server_image_scanning" "example" {
 
 ### Optional
 
+- `image_rescan_days` (Number) Days between rescans of running images and host packages. One of 0, 1, 3, 7, 14, or 30. 0 runs no scheduled rescans (deployments and manual scans still scan). Coolify's stored default is 1. Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply. No Terraform default.
 - `image_scan_cpus` (Number) CPU limit of each scanner step. One of 0.5, 1, 2, or 4. Coolify's stored default is 1. The server refuses a value above its CPU count. Requires Coolify >= v4.7.3. Setting this on Coolify v4.7.0 through v4.7.2 fails the apply.
 - `image_scan_grype_timeout` (Number) Time limit of one Grype run (the vulnerability match), in seconds. One of 300, 600, 1200, 1800, or 3600. Coolify's stored default is 600. Requires Coolify >= v4.7.3. Setting this on Coolify v4.7.0 through v4.7.2 fails the apply.
 - `image_scan_memory_mb` (Number) Memory limit of each scanner step, in MB. One of 1024, 2048, 4096, or 8192. Coolify's stored default is 1024. The server refuses a value above its own memory. Requires Coolify >= v4.7.2. Setting this on Coolify v4.7.0 or v4.7.1 fails the apply.

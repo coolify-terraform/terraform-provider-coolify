@@ -82,7 +82,7 @@ func TestServerImageScanningResource_CreateSendsEnabled(t *testing.T) {
 	if patched["is_image_scan_enabled"] != true {
 		t.Fatalf("is_image_scan_enabled = %v", patched["is_image_scan_enabled"])
 	}
-	for _, key := range []string{"image_scan_memory_mb", "image_scan_cpus", "image_scan_syft_timeout", "image_scan_grype_timeout"} {
+	for _, key := range []string{"image_scan_memory_mb", "image_scan_cpus", "image_scan_syft_timeout", "image_scan_grype_timeout", "image_rescan_days"} {
 		if _, ok := patched[key]; ok {
 			t.Fatalf("4.7.1 create sent %s: %v", key, patched[key])
 		}
@@ -227,7 +227,7 @@ func TestServerImageScanningResource_MemoryOn472(t *testing.T) {
 	if patched["image_scan_memory_mb"] != float64(2048) {
 		t.Fatalf("PATCH body = %v", patched)
 	}
-	for _, key := range []string{"image_scan_cpus", "image_scan_syft_timeout", "image_scan_grype_timeout"} {
+	for _, key := range []string{"image_scan_cpus", "image_scan_syft_timeout", "image_scan_grype_timeout", "image_rescan_days"} {
 		if _, ok := patched[key]; ok {
 			t.Fatalf("4.7.2 memory update sent %s: %v", key, patched[key])
 		}
@@ -276,6 +276,84 @@ func TestServerImageScanningResource_RuntimeLimitsNeed473(t *testing.T) {
 				image_scan_cpus       = 1
 			`),
 			ExpectError: regexp.MustCompile(`Coolify v4\.7\.3`),
+		}},
+	})
+}
+
+func TestServerImageScanningResource_RescanDays(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var patched map[string]any
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("PATCH /api/v1/servers/{uuid}/image-scanning", func(w http.ResponseWriter, r *http.Request) {
+		var decoded map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&decoded); err != nil {
+			t.Errorf("decode body: %v", err)
+			http.Error(w, `{"message":"bad request"}`, http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		if patched == nil {
+			patched = decoded
+		}
+		mu.Unlock()
+		decoded["is_image_scan_enabled"] = true
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(decoded)
+	})
+	mux.HandleFunc("GET /api/v1/servers/{uuid}/image-scanning", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		body := map[string]any{"is_image_scan_enabled": true, "image_rescan_days": 0}
+		if patched != nil {
+			if v, ok := patched["image_rescan_days"]; ok {
+				body["image_rescan_days"] = v
+			}
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(body)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.8.0-rc.1"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.TestResourceConfig(srv.URL, "coolify_server_image_scanning", "test", `
+				server_uuid           = "bbbb0001-0001-4000-8000-000000000001"
+				is_image_scan_enabled = true
+				image_rescan_days     = 0
+			`),
+			Check: resource.TestCheckResourceAttr("coolify_server_image_scanning.test", "image_rescan_days", "0"),
+		}},
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if patched["image_rescan_days"] != float64(0) {
+		t.Fatalf("image_rescan_days = %v", patched["image_rescan_days"])
+	}
+}
+
+func TestServerImageScanningResource_RescanDaysNeed480(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("PATCH /api/v1/servers/{uuid}/image-scanning", func(w http.ResponseWriter, r *http.Request) {
+		t.Error("PATCH sent to Coolify 4.7.3")
+		http.Error(w, `{"message":"no"}`, http.StatusBadRequest)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.7.3"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.TestResourceConfig(srv.URL, "coolify_server_image_scanning", "test", `
+				server_uuid       = "bbbb0001-0001-4000-8000-000000000001"
+				image_rescan_days = 7
+			`),
+			ExpectError: regexp.MustCompile(`Coolify v4\.8\.0`),
 		}},
 	})
 }

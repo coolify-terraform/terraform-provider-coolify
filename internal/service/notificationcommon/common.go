@@ -42,6 +42,7 @@ var eventNames = []struct {
 	{"server_patch", "server patch"},
 	{"traefik_outdated", "Traefik outdated"},
 	{"image_vulnerabilities", "image vulnerabilities"},
+	{"server_auto_update", "server auto-update"},
 }
 
 // EventAttributeNames returns the 15 shared event attribute names in stable order.
@@ -110,6 +111,9 @@ func EventSchemaAttrs(channel string) map[string]schema.Attribute {
 		if e.attr == "image_vulnerabilities" {
 			desc += " Requires Coolify >= v4.7.0. On older instances, true is rejected because Coolify will not send those notifications. false is kept in state and is not sent."
 		}
+		if e.attr == "server_auto_update" {
+			desc += " Requires Coolify >= v4.8.0. On older instances, true is rejected. false is kept in state and is not sent."
+		}
 		attrs[e.attr] = BoolOptComputed(desc)
 	}
 	return attrs
@@ -123,6 +127,9 @@ func ThreadSchemaAttrs(channel string) map[string]schema.Attribute {
 		desc := fmt.Sprintf("%s forum thread ID for %s events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.", channel, e.attr)
 		if e.attr == "image_vulnerabilities" {
 			desc += " Requires Coolify >= v4.7.0. On older instances the provider keeps the value in state and does not send it."
+		}
+		if e.attr == "server_auto_update" {
+			desc += " Requires Coolify >= v4.8.0. On older instances the provider keeps the value in state and does not send it."
 		}
 		attrs["thread_"+e.attr] = StringOptComputedSensitive(desc)
 	}

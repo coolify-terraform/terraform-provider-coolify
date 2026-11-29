@@ -38,6 +38,11 @@ func (d *webhookDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			Computed:            true,
 			Sensitive:           true,
 		},
+		"authorization_header": schema.StringAttribute{
+			MarkdownDescription: "Authorization header sent with the webhook. Requires Coolify >= v4.8.0. Coolify may omit this unless the API token can read sensitive fields.",
+			Computed:            true,
+			Sensitive:           true,
+		},
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads the current team's generic webhook notification settings. " +

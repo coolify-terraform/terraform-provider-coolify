@@ -21,18 +21,23 @@ type EnvironmentVariable struct {
 	IsMultiline bool   `json:"is_multiline"`
 	IsShownOnce bool   `json:"is_shown_once"`
 	Comment     string `json:"comment,omitempty"`
+	// ComposeServices is Coolify >= v4.8.0. Nil means the key was omitted.
+	// An empty list means every Compose service.
+	ComposeServices []string `json:"compose_services,omitempty"`
 }
 
 // EnvVarWriteOpts holds optional fields for create/update payloads.
 // A nil pointer omits the JSON key so Coolify can apply its default.
 // Application-only: IsBuild, IsRuntime. All parents: IsLiteral, IsMultiline, IsShownOnce, Comment.
 type EnvVarWriteOpts struct {
-	IsBuild     *bool
-	IsRuntime   *bool
-	IsLiteral   *bool
-	IsMultiline *bool
-	IsShownOnce *bool
-	Comment     *string
+	IsBuild            *bool
+	IsRuntime          *bool
+	IsLiteral          *bool
+	IsMultiline        *bool
+	IsShownOnce        *bool
+	Comment            *string
+	ComposeServices    *[]string
+	CopyValueToPreview *bool
 }
 
 // PreferNonPreviewEnvVarsByKey collapses duplicate preview and non-preview rows
@@ -72,15 +77,17 @@ func FindEnvVarByUUID(envs []EnvironmentVariable, uuid string) (EnvironmentVaria
 // applicationEnvVarInput is the write payload for application envs.
 // Coolify accepts is_runtime and is_buildtime only on applications.
 type applicationEnvVarInput struct {
-	Key         string  `json:"key"`
-	Value       string  `json:"value"`
-	IsPreview   bool    `json:"is_preview"`
-	IsBuild     *bool   `json:"is_buildtime,omitempty"`
-	IsRuntime   *bool   `json:"is_runtime,omitempty"`
-	IsLiteral   *bool   `json:"is_literal,omitempty"`
-	IsMultiline *bool   `json:"is_multiline,omitempty"`
-	IsShownOnce *bool   `json:"is_shown_once,omitempty"`
-	Comment     *string `json:"comment,omitempty"`
+	Key                string    `json:"key"`
+	Value              string    `json:"value"`
+	IsPreview          bool      `json:"is_preview"`
+	IsBuild            *bool     `json:"is_buildtime,omitempty"`
+	IsRuntime          *bool     `json:"is_runtime,omitempty"`
+	IsLiteral          *bool     `json:"is_literal,omitempty"`
+	IsMultiline        *bool     `json:"is_multiline,omitempty"`
+	IsShownOnce        *bool     `json:"is_shown_once,omitempty"`
+	Comment            *string   `json:"comment,omitempty"`
+	ComposeServices    *[]string `json:"compose_services,omitempty"`
+	CopyValueToPreview *bool     `json:"copy_value_to_preview,omitempty"`
 }
 
 // envVarInput is the write payload for service/database envs.
@@ -126,15 +133,17 @@ func buildEnvWriteInput(parentType string, key, value string, isPreview bool, op
 	}
 	if parentType == "applications" {
 		return applicationEnvVarInput{
-			Key:         key,
-			Value:       value,
-			IsPreview:   isPreview,
-			IsBuild:     opts.IsBuild,
-			IsRuntime:   opts.IsRuntime,
-			IsLiteral:   opts.IsLiteral,
-			IsMultiline: opts.IsMultiline,
-			IsShownOnce: opts.IsShownOnce,
-			Comment:     opts.Comment,
+			Key:                key,
+			Value:              value,
+			IsPreview:          isPreview,
+			IsBuild:            opts.IsBuild,
+			IsRuntime:          opts.IsRuntime,
+			IsLiteral:          opts.IsLiteral,
+			IsMultiline:        opts.IsMultiline,
+			IsShownOnce:        opts.IsShownOnce,
+			Comment:            opts.Comment,
+			ComposeServices:    opts.ComposeServices,
+			CopyValueToPreview: opts.CopyValueToPreview,
 		}
 	}
 	// Service and database env writes accept is_shown_once (Coolify >= v4.1.0).
@@ -151,10 +160,24 @@ func buildEnvWriteInput(parentType string, key, value string, isPreview bool, op
 
 // CreateEnvVar creates an environment variable on a parent resource.
 // Pass opts for optional flags; nil pointers are omitted from the JSON body.
+func (c *Client) prepareEnvWriteOpts(opts *EnvVarWriteOpts, creating bool) *EnvVarWriteOpts {
+	if opts == nil {
+		opts = &EnvVarWriteOpts{}
+	}
+	if !creating || !c.SupportsCoolify48() {
+		opts.CopyValueToPreview = nil
+	}
+	if !c.SupportsCoolify48() {
+		opts.ComposeServices = nil
+	}
+	return opts
+}
+
 func (c *Client) CreateEnvVar(ctx context.Context, parentType, parentUUID string, ev EnvironmentVariable, opts *EnvVarWriteOpts) (*CreateEnvVarResponse, error) {
 	if err := validateParentType(parentType); err != nil {
 		return nil, err
 	}
+	opts = c.prepareEnvWriteOpts(opts, true)
 	input := buildEnvWriteInput(parentType, ev.Key, ev.Value, ev.IsPreview, opts)
 	var r CreateEnvVarResponse
 	path := envPath(parentType, parentUUID)
@@ -199,6 +222,7 @@ func (c *Client) UpdateEnvVar(ctx context.Context, parentType, parentUUID string
 			Comment:     &c,
 		}
 	}
+	opts = c.prepareEnvWriteOpts(opts, false)
 	input := buildEnvWriteInput(parentType, ev.Key, ev.Value, ev.IsPreview, opts)
 	path := envPath(parentType, parentUUID)
 	if err := c.do(ctx, http.MethodPatch, path, input, nil); err != nil {

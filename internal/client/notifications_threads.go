@@ -20,6 +20,7 @@ type NotificationThreads struct {
 	ThreadServerPatch          string
 	ThreadTraefikOutdated      string
 	ThreadImageVulnerabilities string
+	ThreadServerAutoUpdate     string
 }
 
 // NotificationThreadUpdate is the PATCH form of NotificationThreads (nil = omit).
@@ -40,6 +41,7 @@ type NotificationThreadUpdate struct {
 	ThreadServerPatch          *string
 	ThreadTraefikOutdated      *string
 	ThreadImageVulnerabilities *string
+	ThreadServerAutoUpdate     *string
 }
 
 // ApplyThreadUpdate copies Telegram thread-id pointers onto an update input.

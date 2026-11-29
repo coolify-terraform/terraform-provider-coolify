@@ -50,10 +50,6 @@ func (d *ntfyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 		"priority_info":    schema.Int64Attribute{MarkdownDescription: "Priority for info notifications (1-5).", Computed: true},
 		"priority_warning": schema.Int64Attribute{MarkdownDescription: "Priority for warning notifications (1-5).", Computed: true},
 		"priority_error":   schema.Int64Attribute{MarkdownDescription: "Priority for error notifications (1-5).", Computed: true},
-		"server_auto_update": schema.BoolAttribute{
-			MarkdownDescription: "Whether server auto-update notifications are enabled.",
-			Computed:            true,
-		},
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads the current team's Ntfy notification settings. " +
