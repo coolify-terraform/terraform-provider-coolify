@@ -666,6 +666,21 @@ func (c *Client) SupportsMissingBackupNotificationDays() bool {
 	return IsVersionAtLeast(c.CoolifyVersion, minMissingBackupNotificationDaysVersion)
 }
 
+// minVolumeBackupShowVersion is the first Coolify line whose
+// GET .../storages/{uuid}/backups returns the schedule. That route is on
+// v4.8.0-rc.1 (preview). v4.7.10 and older have PUT and DELETE only.
+const minVolumeBackupShowVersion = "4.8.0"
+
+// SupportsVolumeBackupShow reports whether Read can refresh a storage
+// backup schedule. An empty version stays false: a missing GET is a 404,
+// and treating that as "schedule deleted" would drop state.
+func (c *Client) SupportsVolumeBackupShow() bool {
+	if c == nil || strings.TrimSpace(c.CoolifyVersion) == "" {
+		return false
+	}
+	return IsVersionAtLeast(c.CoolifyVersion, minVolumeBackupShowVersion)
+}
+
 // minVolumeBackupMissingNotificationDaysVersion is the first Coolify git tag
 // whose volume-backup upsert allow list includes missing_backup_notification_days.
 // Tag v4.4.0 does not. Tag v4.4.1 does. Database backups gained the same

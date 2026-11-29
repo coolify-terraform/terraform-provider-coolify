@@ -664,6 +664,153 @@ resource "coolify_storage_backup" "test" {
 	})
 }
 
+func TestStorageBackupResource_ReadUsesGetOn48(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	puts := 0
+	drift := false
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/applications/"+appUUID+"/storages/"+storUUID+"/backups":
+			puts++
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(client.VolumeBackupSchedule{
+				UUID: schedUUID, StorageUUID: storUUID, StorageType: "persistent",
+				Frequency: "0 2 * * *", Enabled: true,
+				RetentionAmountLocally: 7, RetentionAmountS3: 7,
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications/"+appUUID+"/storages/"+storUUID+"/backups":
+			freq, enabled := "0 2 * * *", true
+			local, s3 := int64(7), int64(7)
+			if drift {
+				freq, enabled = "0 3 * * *", false
+				local, s3 = 4, 2
+			}
+			_ = json.NewEncoder(w).Encode(client.VolumeBackupSchedule{
+				UUID: schedUUID, StorageUUID: storUUID, StorageType: "persistent",
+				Frequency: freq, Enabled: enabled,
+				RetentionAmountLocally: local, RetentionAmountS3: s3,
+			})
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": "ok"})
+		default:
+			http.Error(w, `{"message":"no"}`, http.StatusNotFound)
+		}
+	}), "4.8.0-rc.1"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_storage_backup" "test" {
+  application_uuid         = "` + appUUID + `"
+  storage_uuid             = "` + storUUID + `"
+  frequency                = "0 2 * * *"
+  enabled                  = true
+  retention_amount_locally = 7
+  retention_amount_s3      = 7
+}`,
+			},
+			{
+				PreConfig: func() {
+					mu.Lock()
+					drift = true
+					mu.Unlock()
+				},
+				Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_storage_backup" "test" {
+  application_uuid         = "` + appUUID + `"
+  storage_uuid             = "` + storUUID + `"
+  frequency                = "0 3 * * *"
+  enabled                  = false
+  retention_amount_locally = 4
+  retention_amount_s3      = 2
+}`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("coolify_storage_backup.test", "frequency", "0 3 * * *"),
+					resource.TestCheckResourceAttr("coolify_storage_backup.test", "enabled", "false"),
+					resource.TestCheckResourceAttr("coolify_storage_backup.test", "retention_amount_locally", "4"),
+					func(*terraform.State) error {
+						mu.Lock()
+						defer mu.Unlock()
+						if puts != 1 {
+							return fmt.Errorf("refresh should read GET, not PUT again (puts=%d)", puts)
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+}
+
+func TestStorageBackupResource_ReadDropsMissingScheduleOn48(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	gone := false
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPut:
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(client.VolumeBackupSchedule{
+				UUID: schedUUID, StorageUUID: storUUID, StorageType: "persistent",
+				Frequency: "0 2 * * *", Enabled: true,
+				RetentionAmountLocally: 7, RetentionAmountS3: 7,
+			})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications/"+appUUID+"/storages/"+storUUID+"/backups":
+			if gone {
+				http.Error(w, `{"message":"Storage backup schedule not found."}`, http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(client.VolumeBackupSchedule{
+				UUID: schedUUID, StorageUUID: storUUID, StorageType: "persistent",
+				Frequency: "0 2 * * *", Enabled: true,
+				RetentionAmountLocally: 7, RetentionAmountS3: 7,
+			})
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": "ok"})
+		default:
+			http.Error(w, `{"message":"no"}`, http.StatusNotFound)
+		}
+	}), "4.8.0-rc.1"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_storage_backup" "test" {
+  application_uuid         = "` + appUUID + `"
+  storage_uuid             = "` + storUUID + `"
+  frequency                = "0 2 * * *"
+  enabled                  = true
+  retention_amount_locally = 7
+  retention_amount_s3      = 7
+}`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_storage_backup.test", "uuid", schedUUID),
+				func(*terraform.State) error {
+					mu.Lock()
+					gone = true
+					mu.Unlock()
+					return nil
+				},
+			),
+			ExpectNonEmptyPlan: true,
+		}},
+	})
+}
+
 func TestStorageBackupResource_ImportDoesNotApplyDefaults(t *testing.T) {
 	t.Parallel()
 	mock := newVolumeBackupMock(t)

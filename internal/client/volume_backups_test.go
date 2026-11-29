@@ -96,6 +96,63 @@ func TestClient_UpsertVolumeBackup_EmptyUUID(t *testing.T) {
 	assert.Contains(t, err.Error(), "empty UUID")
 }
 
+func TestClient_GetVolumeBackup(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups", func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "app-1", r.PathValue("app"))
+		assert.Equal(t, "stor-1", r.PathValue("storage"))
+		_ = json.NewEncoder(w).Encode(VolumeBackupSchedule{
+			UUID: "sched-1", StorageUUID: "stor-1", StorageType: "persistent",
+			Frequency: "0 3 * * *", Enabled: true, RetentionAmountLocally: 4,
+		})
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := New(srv.URL, "test-token")
+	c.CoolifyVersion = "4.8.0-rc.1"
+	if !c.SupportsVolumeBackupShow() {
+		t.Fatal("4.8.0-rc.1 should expose GET .../backups")
+	}
+	got, err := c.GetVolumeBackup(context.Background(), "applications", "app-1", "stor-1")
+	require.NoError(t, err)
+	assert.Equal(t, "sched-1", got.UUID)
+	assert.Equal(t, "0 3 * * *", got.Frequency)
+	assert.Equal(t, int64(4), got.RetentionAmountLocally)
+}
+
+func TestClient_GetVolumeBackup_NotFound(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/databases/{db}/storages/{storage}/backups", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"message":"Storage backup schedule not found."}`, http.StatusNotFound)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := New(srv.URL, "test-token")
+	_, err := c.GetVolumeBackup(context.Background(), "databases", "db-1", "stor-2")
+	require.Error(t, err)
+	assert.True(t, IsNotFound(err))
+}
+
+func TestSupportsVolumeBackupShow(t *testing.T) {
+	t.Parallel()
+	unknown := New("http://example.invalid", "t")
+	if unknown.SupportsVolumeBackupShow() {
+		t.Fatal("an empty version must not GET, because a missing route is also a 404")
+	}
+	old := New("http://example.invalid", "t")
+	old.CoolifyVersion = "4.7.10"
+	if old.SupportsVolumeBackupShow() {
+		t.Fatal("4.7.10 has no GET for storage backup schedules")
+	}
+	preview := New("http://example.invalid", "t")
+	preview.CoolifyVersion = "4.8.0-rc.1"
+	if !preview.SupportsVolumeBackupShow() {
+		t.Fatal("4.8.0-rc.1 has GET for storage backup schedules")
+	}
+}
+
 func TestClient_DeleteVolumeBackup(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()
