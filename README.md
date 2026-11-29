@@ -29,8 +29,8 @@ Provision Coolify with Terraform. Manage applications, databases, servers, backu
 
 | Area | Coverage |
 |---|---|
-| Managed resources | 66 |
-| Data sources | 84 |
+| Managed resources | 67 |
+| Data sources | 85 |
 | Tests | 2040+ unit and acceptance tests |
 | Scenario examples | 18 ACME Corp setups |
 | Adoption path | New stacks and incremental import of existing Coolify resources |
@@ -161,6 +161,7 @@ For a working end-to-end setup, start with the [Quick Start](docs/guides/quickst
 | `coolify_notification_discord` | Team Discord notification settings (Coolify >= v4.3.0) |
 | `coolify_notification_telegram` | Team Telegram notification settings (Coolify >= v4.3.0) |
 | `coolify_notification_slack` | Team Slack notification settings (Coolify >= v4.3.0) |
+| `coolify_notification_ntfy` | Team Ntfy notification settings (Coolify >= v4.8.0) |
 | `coolify_notification_pushover` | Team Pushover notification settings (Coolify >= v4.3.0) |
 | `coolify_notification_webhook` | Team generic webhook notification settings (Coolify >= v4.3.0) |
 | `coolify_envs_bulk` | Manage environment variables as a single atomic set |
@@ -203,7 +204,7 @@ For a working end-to-end setup, start with the [Quick Start](docs/guides/quickst
 | `coolify_resources` | List all resources on a server |
 | `coolify_team` / `coolify_teams` / `coolify_team_members` | Read team(s) and members |
 | `coolify_health` | Read Coolify instance health status |
-| `coolify_notification_discord` / `coolify_notification_slack` / `coolify_notification_email` / `coolify_notification_telegram` / `coolify_notification_webhook` / `coolify_notification_pushover` | Read team notification channel settings (Coolify >= v4.3.0) |
+| `coolify_notification_discord` / `coolify_notification_slack` / `coolify_notification_email` / `coolify_notification_telegram` / `coolify_notification_webhook` / `coolify_notification_pushover` / `coolify_notification_ntfy` | Read team notification channel settings (Discord through Pushover require Coolify >= v4.3.0; Ntfy requires >= v4.8.0) |
 | `coolify_instance_email_settings` | Read instance-wide SMTP/Resend settings (Coolify >= v4.3.10; root-team token) |
 | `coolify_version` | Read the Coolify instance version |
 | `coolify_hetzner_images` / `coolify_hetzner_locations` / `coolify_hetzner_server_types` / `coolify_hetzner_ssh_keys` / `coolify_hetzner_firewalls` / `coolify_hetzner_networks` | Read Hetzner cloud resources (firewalls and networks require Coolify >= v4.2.0) |

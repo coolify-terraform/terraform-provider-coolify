@@ -543,6 +543,121 @@ func (c *Client) UpdateTelegramNotifications(ctx context.Context, input UpdateTe
 	return &r, nil
 }
 
+// minNtfyNotificationVersion is the first Coolify line with
+// GET and PATCH /notifications/ntfy. That route is on v4.8.0-rc.1.
+const minNtfyNotificationVersion = "4.8.0"
+
+// NtfyNotificationSettings is the current team's Ntfy notification config.
+// URL, topic, and credentials are encrypted and omitted unless the token
+// can read sensitive fields. Requires Coolify >= v4.8.0.
+type NtfyNotificationSettings struct {
+	ID         int    `json:"id"`
+	TeamID     int    `json:"team_id"`
+	Enabled    bool   `json:"ntfy_enabled"`
+	URL        string `json:"ntfy_url,omitempty"`
+	Topic      string `json:"ntfy_topic,omitempty"`
+	AuthMethod string `json:"ntfy_auth_method,omitempty"`
+	Token      string `json:"ntfy_token,omitempty"`
+	Username   string `json:"ntfy_username,omitempty"`
+	Password   string `json:"ntfy_password,omitempty"`
+
+	PrioritySuccess int `json:"ntfy_priority_success_events"`
+	PriorityInfo    int `json:"ntfy_priority_info_events"`
+	PriorityWarning int `json:"ntfy_priority_warning_events"`
+	PriorityError   int `json:"ntfy_priority_error_events"`
+
+	DeploymentSuccess    bool `json:"deployment_success_ntfy_notifications"`
+	DeploymentFailure    bool `json:"deployment_failure_ntfy_notifications"`
+	StatusChange         bool `json:"status_change_ntfy_notifications"`
+	RestartLimitReached  bool `json:"restart_limit_reached_ntfy_notifications"`
+	BackupSuccess        bool `json:"backup_success_ntfy_notifications"`
+	BackupFailure        bool `json:"backup_failure_ntfy_notifications"`
+	ScheduledTaskSuccess bool `json:"scheduled_task_success_ntfy_notifications"`
+	ScheduledTaskFailure bool `json:"scheduled_task_failure_ntfy_notifications"`
+	DockerCleanupSuccess bool `json:"docker_cleanup_success_ntfy_notifications"`
+	DockerCleanupFailure bool `json:"docker_cleanup_failure_ntfy_notifications"`
+	ServerDiskUsage      bool `json:"server_disk_usage_ntfy_notifications"`
+	ServerReachable      bool `json:"server_reachable_ntfy_notifications"`
+	ServerUnreachable    bool `json:"server_unreachable_ntfy_notifications"`
+	ServerPatch          bool `json:"server_patch_ntfy_notifications"`
+	ServerAutoUpdate     bool `json:"server_auto_update_ntfy_notifications"`
+	TraefikOutdated      bool `json:"traefik_outdated_ntfy_notifications"`
+	ImageVulnerabilities bool `json:"image_vulnerabilities_ntfy_notifications"`
+}
+
+// UpdateNtfyNotificationInput is the PATCH body for Ntfy notifications.
+type UpdateNtfyNotificationInput struct {
+	Enabled    *bool   `json:"ntfy_enabled,omitempty"`
+	URL        *string `json:"ntfy_url,omitempty"`
+	Topic      *string `json:"ntfy_topic,omitempty"`
+	AuthMethod *string `json:"ntfy_auth_method,omitempty"`
+	Token      *string `json:"ntfy_token,omitempty"`
+	Username   *string `json:"ntfy_username,omitempty"`
+	Password   *string `json:"ntfy_password,omitempty"`
+
+	PrioritySuccess *int `json:"ntfy_priority_success_events,omitempty"`
+	PriorityInfo    *int `json:"ntfy_priority_info_events,omitempty"`
+	PriorityWarning *int `json:"ntfy_priority_warning_events,omitempty"`
+	PriorityError   *int `json:"ntfy_priority_error_events,omitempty"`
+
+	DeploymentSuccess    *bool `json:"deployment_success_ntfy_notifications,omitempty"`
+	DeploymentFailure    *bool `json:"deployment_failure_ntfy_notifications,omitempty"`
+	StatusChange         *bool `json:"status_change_ntfy_notifications,omitempty"`
+	RestartLimitReached  *bool `json:"restart_limit_reached_ntfy_notifications,omitempty"`
+	BackupSuccess        *bool `json:"backup_success_ntfy_notifications,omitempty"`
+	BackupFailure        *bool `json:"backup_failure_ntfy_notifications,omitempty"`
+	ScheduledTaskSuccess *bool `json:"scheduled_task_success_ntfy_notifications,omitempty"`
+	ScheduledTaskFailure *bool `json:"scheduled_task_failure_ntfy_notifications,omitempty"`
+	DockerCleanupSuccess *bool `json:"docker_cleanup_success_ntfy_notifications,omitempty"`
+	DockerCleanupFailure *bool `json:"docker_cleanup_failure_ntfy_notifications,omitempty"`
+	ServerDiskUsage      *bool `json:"server_disk_usage_ntfy_notifications,omitempty"`
+	ServerReachable      *bool `json:"server_reachable_ntfy_notifications,omitempty"`
+	ServerUnreachable    *bool `json:"server_unreachable_ntfy_notifications,omitempty"`
+	ServerPatch          *bool `json:"server_patch_ntfy_notifications,omitempty"`
+	ServerAutoUpdate     *bool `json:"server_auto_update_ntfy_notifications,omitempty"`
+	TraefikOutdated      *bool `json:"traefik_outdated_ntfy_notifications,omitempty"`
+	ImageVulnerabilities *bool `json:"image_vulnerabilities_ntfy_notifications,omitempty"`
+}
+
+func (c *Client) requireNtfy() error {
+	if c == nil || strings.TrimSpace(c.CoolifyVersion) == "" {
+		return nil
+	}
+	if IsVersionAtLeast(c.CoolifyVersion, minNtfyNotificationVersion) {
+		return nil
+	}
+	return fmt.Errorf("ntfy notifications require Coolify >= %s (server reported %s)", minNtfyNotificationVersion, c.CoolifyVersion)
+}
+
+// GetNtfyNotifications returns the current team's Ntfy settings.
+// Requires Coolify >= v4.8.0.
+func (c *Client) GetNtfyNotifications(ctx context.Context) (*NtfyNotificationSettings, error) {
+	if err := c.requireNtfy(); err != nil {
+		return nil, err
+	}
+	var r NtfyNotificationSettings
+	if err := c.do(ctx, http.MethodGet, "/api/v1/notifications/ntfy", nil, &r); err != nil {
+		return nil, fmt.Errorf("getting ntfy notifications: %w", err)
+	}
+	return &r, nil
+}
+
+// UpdateNtfyNotifications updates the current team's Ntfy settings.
+// Requires Coolify >= v4.8.0.
+func (c *Client) UpdateNtfyNotifications(ctx context.Context, input UpdateNtfyNotificationInput) (*NtfyNotificationSettings, error) {
+	if err := c.requireNtfy(); err != nil {
+		return nil, err
+	}
+	if jsonObjectEmpty(input) {
+		return c.GetNtfyNotifications(ctx)
+	}
+	var r NtfyNotificationSettings
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/notifications/ntfy", input, &r); err != nil {
+		return nil, fmt.Errorf("updating ntfy notifications: %w", err)
+	}
+	return &r, nil
+}
+
 // omitCoolify47Bool drops image_vulnerabilities on Coolify before v4.7.0.
 // true is an error: the server will not send those notifications, so keeping
 // true in state would hide that. false is omitted because it matches the

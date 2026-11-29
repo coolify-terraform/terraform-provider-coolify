@@ -46,6 +46,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/integrationtoken"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationdiscord"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationemail"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationntfy"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationpushover"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationslack"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationtelegram"
@@ -318,6 +319,7 @@ func (p *coolifyProvider) Resources(_ context.Context) []func() resource.Resourc
 		secretmanagersource.NewResource,    // coolify_secret_manager_source
 		notificationdiscord.NewResource,    // coolify_notification_discord
 		notificationemail.NewResource,      // coolify_notification_email
+		notificationntfy.NewResource,       // coolify_notification_ntfy
 		notificationpushover.NewResource,   // coolify_notification_pushover
 		notificationslack.NewResource,      // coolify_notification_slack
 		notificationtelegram.NewResource,   // coolify_notification_telegram
@@ -401,6 +403,7 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		secretmanagersource.NewDataSource,
 		notificationdiscord.NewDataSource,
 		notificationemail.NewDataSource,
+		notificationntfy.NewDataSource,
 		notificationpushover.NewDataSource,
 		notificationslack.NewDataSource,
 		notificationtelegram.NewDataSource,

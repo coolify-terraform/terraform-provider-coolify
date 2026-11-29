@@ -52,6 +52,7 @@ terraform import coolify_notification_email.main current
 terraform import coolify_notification_telegram.main current
 terraform import coolify_notification_webhook.main current
 terraform import coolify_notification_pushover.main current
+terraform import coolify_notification_ntfy.main current
 terraform import coolify_instance_email_settings.main current
 ```
 
@@ -219,6 +220,7 @@ must be set in your `.tf` configuration before running `terraform plan`:
 | `coolify_notification_discord`, `coolify_notification_slack`, `coolify_notification_webhook` | `webhook_url` (Coolify may omit unless the token has `read:sensitive` or root; preserve in configuration) |
 | `coolify_notification_telegram` | `token`, `chat_id`, thread id fields (sensitive; may be omitted without `read:sensitive`) |
 | `coolify_notification_pushover` | `user_key`, `api_token` (sensitive; may be omitted without `read:sensitive`) |
+| `coolify_notification_ntfy` | `url`, `topic`, `token`, `username`, `password` (sensitive; may be omitted without `read:sensitive`). Requires Coolify >= v4.8.0. |
 | `coolify_notification_email` | SMTP/Resend passwords and API keys (sensitive; may be omitted without `read:sensitive`) |
 | `coolify_instance_email_settings` | SMTP/Resend passwords and API keys (sensitive; may be omitted without `read:sensitive`) |
 | Database backups | `database_uuid`, `s3_storage_uuid` when `save_s3 = true` |
