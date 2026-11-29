@@ -2,9 +2,11 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -172,21 +174,22 @@ func (c *Client) ListVulnerabilities(ctx context.Context, status []string) ([]Te
 	if enc := q.Encode(); enc != "" {
 		path += "?" + enc
 	}
-	var wrap struct {
-		Resources []TeamVulnerability `json:"resources"`
-	}
-	if err := c.do(ctx, http.MethodGet, path, nil, &wrap); err != nil {
+	var raw json.RawMessage
+	if err := c.do(ctx, http.MethodGet, path, nil, &raw); err != nil {
 		return nil, fmt.Errorf("listing vulnerabilities: %w", err)
 	}
-	if wrap.Resources == nil {
-		wrap.Resources = []TeamVulnerability{}
+	// Coolify <= 4.7.10 returns {"resources":[...]}. Coolify 4.8 returns
+	// the array. Do not send page or per_page; the array is the full list.
+	resources, err := decodeArrayOrObjectKey[TeamVulnerability](raw, "resources")
+	if err != nil {
+		return nil, fmt.Errorf("listing vulnerabilities: %w", err)
 	}
-	for i := range wrap.Resources {
-		if wrap.Resources[i].UUID == "" {
+	for i := range resources {
+		if resources[i].UUID == "" {
 			return nil, fmt.Errorf("listing vulnerabilities: resource at index %d has an empty uuid", i)
 		}
 	}
-	return wrap.Resources, nil
+	return resources, nil
 }
 
 // GetResourceVulnerabilities calls GET /api/v1/{collection}/{uuid}/vulnerabilities.
@@ -199,6 +202,7 @@ func (c *Client) GetResourceVulnerabilities(ctx context.Context, collection, uui
 	if err != nil {
 		return nil, err
 	}
+	ctx, headers := withResponseHeaders(ctx)
 	var out ResourceVulnerabilities
 	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, fmt.Errorf("reading vulnerabilities for %s %s: %w", collection, uuid, err)
@@ -206,7 +210,42 @@ func (c *Client) GetResourceVulnerabilities(ctx context.Context, collection, uui
 	if out.UUID == "" {
 		return nil, fmt.Errorf("reading vulnerabilities for %s %s: response uuid is empty", collection, uuid)
 	}
+	if err := applyResourceVulnerabilityPagination(&out, *headers, query); err != nil {
+		return nil, fmt.Errorf("reading vulnerabilities for %s %s: %w", collection, uuid, err)
+	}
 	return &out, nil
+}
+
+// applyResourceVulnerabilityPagination fills page, per_page, and total
+// when Coolify 4.8 omits the pagination object. The total is
+// X-Total-Count. Page and per_page match the query, or Coolify's
+// defaults of 1 and 50 when the caller omitted them. A body that
+// already has pagination is left alone.
+func applyResourceVulnerabilityPagination(out *ResourceVulnerabilities, header http.Header, query ResourceVulnerabilityQuery) error {
+	if out == nil || out.Pagination != (VulnerabilityPagination{}) {
+		return nil
+	}
+	if header == nil {
+		return nil
+	}
+	raw := header.Get("X-Total-Count")
+	if raw == "" {
+		return nil
+	}
+	total, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return fmt.Errorf("X-Total-Count %q: %w", raw, err)
+	}
+	page := int64(1)
+	perPage := int64(50)
+	if query.Page != nil {
+		page = *query.Page
+	}
+	if query.PerPage != nil {
+		perPage = *query.PerPage
+	}
+	out.Pagination = VulnerabilityPagination{Page: page, PerPage: perPage, Total: total}
+	return nil
 }
 
 func resourceVulnerabilityPath(collection, uuid string, query ResourceVulnerabilityQuery) (string, error) {

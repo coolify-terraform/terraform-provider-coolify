@@ -386,6 +386,16 @@ func (c *Client) DisableMCP(ctx context.Context) error {
 // CheckRetry can classify transport errors when resp is nil (timeouts).
 type requestMethodKey struct{}
 
+// responseHeaderKey lets one caller read response headers without
+// changing do's signature. Coolify 4.8 puts the vulnerability total in
+// X-Total-Count instead of a pagination object.
+type responseHeaderKey struct{}
+
+func withResponseHeaders(ctx context.Context) (context.Context, *http.Header) {
+	box := &http.Header{}
+	return context.WithValue(ctx, responseHeaderKey{}, box), box
+}
+
 func withRequestMethod(ctx context.Context, method string) context.Context {
 	return context.WithValue(ctx, requestMethodKey{}, method)
 }
@@ -634,6 +644,10 @@ func (c *Client) doWithStatus(ctx context.Context, method, path string, body int
 	}
 	if expectedStatus != 0 && resp.StatusCode != expectedStatus {
 		return fmt.Errorf("expected status %d, got %d for %s %s: %s", expectedStatus, resp.StatusCode, method, path, extractAPIMessage(respBody))
+	}
+	if box, ok := ctx.Value(responseHeaderKey{}).(*http.Header); ok && box != nil {
+		cloned := resp.Header.Clone()
+		*box = cloned
 	}
 
 	return finishSuccessBody(method, path, resp.StatusCode, respBody, result)

@@ -72,6 +72,57 @@ func TestClient_ListVulnerabilities(t *testing.T) {
 	}
 }
 
+func TestClient_ListVulnerabilitiesArray(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.RawQuery != "" {
+			http.Error(w, `{"message":"unexpected query"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`[{
+			"uuid":"550e8400-e29b-41d4-a716-446655440000",
+			"name":"web","type":"application",
+			"images":{"update":0,"total":1},
+			"security":{"status":"ok","label":"No action needed","problem_count":0,"exploited_count":0,"any_exploited":false,"critical_count":0,"high_count":0,"medium_count":0,"actions":[]}
+		}]`))
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, "test-token")
+	c.CoolifyVersion = "4.8.0-rc.1"
+	got, err := c.ListVulnerabilities(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "web" || got[0].Images.Total != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestClient_GetResourceVulnerabilitiesTotalHeader(t *testing.T) {
+	t.Parallel()
+	const uuid = "550e8400-e29b-41d4-a716-446655440000"
+	page := int64(2)
+	perPage := int64(10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") != "2" || r.URL.Query().Get("per_page") != "10" {
+			http.Error(w, `{"message":"bad query"}`, http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("X-Total-Count", "3")
+		_, _ = w.Write([]byte(`{"uuid":"` + uuid + `","type":"application","off_reason":null,"security":null,"images":[],"findings":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, "test-token")
+	c.CoolifyVersion = "4.8.0-rc.1"
+	got, err := c.GetResourceVulnerabilities(context.Background(), "applications", uuid, ResourceVulnerabilityQuery{Page: &page, PerPage: &perPage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Pagination.Page != 2 || got.Pagination.PerPage != 10 || got.Pagination.Total != 3 {
+		t.Fatalf("%+v", got.Pagination)
+	}
+}
+
 func TestClient_ListVulnerabilitiesEmptyUUID(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
