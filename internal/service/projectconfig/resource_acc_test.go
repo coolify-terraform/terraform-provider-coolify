@@ -43,11 +43,12 @@ data "coolify_environment_config_export" "test" {
 			Config: base(true),
 			Check:  resource.TestCheckResourceAttr("coolify_project_config_link.test", "auto_apply", "true"),
 		}, {
-			ResourceName:            "coolify_project_config_link.test",
-			ImportState:             true,
-			ImportStateIdFunc:       acctest.ImportStateIDFunc("coolify_project_config_link.test", "uuid"),
-			ImportStateVerify:       true,
-			ImportStateVerifyIgnore: []string{"webhook_secret", "webhook_urls"},
+			ResourceName:                         "coolify_project_config_link.test",
+			ImportState:                          true,
+			ImportStateIdFunc:                    acctest.ImportStateIDFunc("coolify_project_config_link.test", "uuid"),
+			ImportStateVerify:                    true,
+			ImportStateVerifyIdentifierAttribute: "uuid",
+			ImportStateVerifyIgnore:              []string{"webhook_secret", "webhook_urls"},
 		}},
 	})
 }

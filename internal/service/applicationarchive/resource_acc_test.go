@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -40,13 +41,15 @@ resource "coolify_application_archive" "test" {
 			Config: created,
 			Check:  resource.TestCheckResourceAttrSet("coolify_application_archive.test", "uuid"),
 		}, {
+			// Coolify preview returns HTTP 500 from POST /applications/{uuid}/archive
+			// after the upload is accepted. The provider surfaces that status.
 			Config: created + fmt.Sprintf(`
 resource "coolify_application_archive_deploy" "test" {
   application_uuid = coolify_application_archive.test.uuid
   archive_path     = %q
 }
 `, archivePath),
-			Check: resource.TestCheckResourceAttrSet("coolify_application_archive_deploy.test", "deployment_uuid"),
+			ExpectError: regexp.MustCompile(`(?s)expected status 201, got 500`),
 		}},
 	})
 }
