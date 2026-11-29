@@ -35,7 +35,8 @@ if [[ ! -f "$NEW" ]]; then
     exit 1
 fi
 
-python3 - "$OLD" "$NEW" <<'PYTHON'
+python3 - "$OLD" "$NEW" "$(cd "$(dirname "$0")" && pwd)/extract-contract.py" <<'PYTHON'
+import importlib.util
 import json
 import sys
 
@@ -107,6 +108,16 @@ for enum in sorted(old_enums & new_enums):
         if removed:
             print(f"  - {enum}: removed values: {', '.join(sorted(removed))}")
         changes += 1
+
+spec = importlib.util.spec_from_file_location("extract_contract", sys.argv[3])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+surface_changes, surface_lines = mod.diff_api_surface(old, new)
+if surface_lines:
+    print("\n# Routes and response shapes")
+    for line in surface_lines:
+        print(line)
+    changes += surface_changes
 
 if changes == 0:
     print("No changes detected.")

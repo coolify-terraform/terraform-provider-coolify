@@ -15,7 +15,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 
 def extract_fillable(content: str) -> list[str]:
@@ -1012,6 +1012,294 @@ def build_model_contract(
     }
 
 
+def _match_closer(src: str, open_at: int, open_ch: str, close_ch: str) -> int:
+    """Return the index of the closer matching src[open_at], or -1."""
+    depth = 0
+    quote = ""
+    i = open_at
+    while i < len(src):
+        c = src[i]
+        if quote:
+            if c == "\\" and i + 1 < len(src):
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c == open_ch:
+            depth += 1
+        elif c == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _split_top_args(src: str) -> list[str]:
+    """Split a PHP argument list on commas that are not nested."""
+    args: list[str] = []
+    buf: list[str] = []
+    depth = 0
+    quote = ""
+    i = 0
+    while i < len(src):
+        c = src[i]
+        if quote:
+            buf.append(c)
+            if c == "\\" and i + 1 < len(src):
+                buf.append(src[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            buf.append(c)
+        elif c in "([{":
+            depth += 1
+            buf.append(c)
+        elif c in ")]}":
+            depth = max(0, depth - 1)
+            buf.append(c)
+        elif c == "," and depth == 0:
+            args.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(c)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        args.append(tail)
+    return args
+
+
+def _php_array_keys(src: str) -> list[str]:
+    """String keys of a PHP array literal, ignoring nested arrays."""
+    keys: list[str] = []
+    depth = 0
+    quote = ""
+    i = 0
+    while i < len(src):
+        c = src[i]
+        if quote:
+            if c == "\\" and i + 1 < len(src):
+                i += 2
+                continue
+            if c == quote:
+                quote = ""
+            i += 1
+            continue
+        if c in ("'", '"') and depth == 1:
+            q = c
+            j = i + 1
+            buf: list[str] = []
+            while j < len(src) and src[j] != q:
+                if src[j] == "\\" and j + 1 < len(src):
+                    buf.append(src[j + 1])
+                    j += 2
+                    continue
+                buf.append(src[j])
+                j += 1
+            key = "".join(buf)
+            k = j + 1
+            while k < len(src) and src[k].isspace():
+                k += 1
+            if src.startswith("=>", k):
+                keys.append(key)
+            i = j + 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        i += 1
+    return sorted(set(keys))
+
+
+def _value_is_list(name: str, body: str) -> bool:
+    """True when $name is a collection encoded as a JSON array.
+
+    A semicolon inside a closure must not hide ->get() or ->map() later in
+    the same assignment. Those calls still mean the value is a list.
+    """
+    if "apiPaginate" in body and re.search(rf"\${re.escape(name)}\b", body):
+        return True
+    # $request->get('skip') is not a collection fetch. Query-builder
+    # ->get() has an empty argument list.
+    if re.search(rf"\${re.escape(name)}\s*=", body) and re.search(
+        r"->(?:values|map|forPage|all)\s*\(|->get\(\s*\)",
+        body,
+    ):
+        return True
+    return False
+
+
+def _classify_json_expr(expr: str, body: str) -> dict[str, Any]:
+    """Classify the first argument of response()->json."""
+    expr = expr.strip()
+    if expr.startswith("["):
+        keys = _php_array_keys(expr)
+        spread = "..." in expr
+        if keys or "=>" in expr or spread:
+            shape: dict[str, Any] = {"kind": "object", "keys": keys}
+            if spread:
+                shape["spread"] = True
+            return shape
+        return {"kind": "array", "keys": []}
+    if expr.startswith("Arr::"):
+        return {"kind": "object", "keys": []}
+    match = re.match(r"\$([A-Za-z_][A-Za-z0-9_]*)", expr)
+    if match and _value_is_list(match.group(1), body):
+        return {"kind": "array", "keys": []}
+    if expr.startswith("$"):
+        return {"kind": "bare", "keys": []}
+    return {"kind": "unknown", "keys": []}
+
+
+def _iter_php_functions(content: str):
+    """Yield (name, body) for named PHP functions."""
+    for match in re.finditer(r"\bfunction\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", content):
+        name = match.group(1)
+        paren = content.find("(", match.end() - 1)
+        if paren < 0:
+            continue
+        paren_end = _match_closer(content, paren, "(", ")")
+        if paren_end < 0:
+            continue
+        brace = content.find("{", paren_end)
+        if brace < 0:
+            continue
+        brace_end = _match_closer(content, brace, "{", "}")
+        if brace_end < 0:
+            continue
+        yield name, content[brace + 1 : brace_end]
+
+
+def _iter_json_calls(body: str):
+    """Yield the argument text of each response()->json(...) call."""
+    needle = "response()->json"
+    start = 0
+    while True:
+        found = body.find(needle, start)
+        if found < 0:
+            return
+        j = found + len(needle)
+        while j < len(body) and body[j].isspace():
+            j += 1
+        if j >= len(body) or body[j] != "(":
+            start = found + len(needle)
+            continue
+        end = _match_closer(body, j, "(", ")")
+        if end < 0:
+            return
+        yield body[j + 1 : end]
+        start = end + 1
+
+
+def extract_response_shapes(content: str) -> dict[str, dict[str, Any]]:
+    """Map each controller method to the JSON body Coolify returns on success.
+
+    kind is object (wrapper keys), array (bare JSON list), bare (one model
+    or other value), mixed, or unknown. Error responses (status >= 400) are
+    ignored so a 404 message object does not hide the success body.
+    """
+    shapes: dict[str, dict[str, Any]] = {}
+    for name, body in _iter_php_functions(content):
+        seen: list[dict[str, Any]] = []
+        for raw_args in _iter_json_calls(body):
+            args = _split_top_args(raw_args)
+            if not args:
+                continue
+            if len(args) >= 2 and re.fullmatch(r"\d+", args[1].strip()):
+                if int(args[1].strip()) >= 400:
+                    continue
+            seen.append(_classify_json_expr(args[0], body))
+        if not seen:
+            continue
+        kinds = {item["kind"] for item in seen}
+        keys: list[str] = sorted({key for item in seen for key in item["keys"]})
+        kind = seen[-1]["kind"] if len(kinds) == 1 else "mixed"
+        shape: dict[str, Any] = {"kind": kind, "keys": keys}
+        if any(item.get("spread") for item in seen):
+            shape["spread"] = True
+        shapes[name] = shape
+    return shapes
+
+
+def diff_api_surface(
+    old: dict[str, Any], new: dict[str, Any]
+) -> tuple[int, list[str]]:
+    """Diff routes and success response shapes.
+
+    Response shapes are compared only when both contracts recorded them.
+    Older extracts have no responses key, and treating that as a removal
+    would hide the real shape changes under hundreds of false additions.
+    """
+    lines: list[str] = []
+    changes = 0
+
+    if "routes" in old and "routes" in new:
+        def route_map(contract: dict[str, Any]) -> dict[str, str]:
+            mapped: dict[str, str] = {}
+            for route in contract.get("routes") or []:
+                key = f"{route.get('method', '')} {route.get('path', '')}"
+                mapped[key] = f"{route.get('controller', '')}::{route.get('action', '')}"
+            return mapped
+
+        old_routes = route_map(old)
+        new_routes = route_map(new)
+        for key in sorted(set(old_routes) | set(new_routes)):
+            if key not in old_routes:
+                changes += 1
+                lines.append(f"+ route {key} ({new_routes[key]})")
+            elif key not in new_routes:
+                changes += 1
+                lines.append(f"- route {key} ({old_routes[key]})")
+            elif old_routes[key] != new_routes[key]:
+                changes += 1
+                lines.append(f"~ route {key}: {old_routes[key]} -> {new_routes[key]}")
+
+    if "responses" in old and "responses" in new:
+        old_resp = old.get("responses") or {}
+        new_resp = new.get("responses") or {}
+        for name in sorted(set(old_resp) | set(new_resp)):
+            old_shape = old_resp.get(name)
+            new_shape = new_resp.get(name)
+            if old_shape == new_shape:
+                continue
+            changes += 1
+            if old_shape is None:
+                lines.append(f"+ response {name}: {_format_shape(new_shape)}")
+            elif new_shape is None:
+                lines.append(f"- response {name}: {_format_shape(old_shape)}")
+            else:
+                lines.append(
+                    f"~ response {name}: {_format_shape(old_shape)} -> {_format_shape(new_shape)}"
+                )
+    return changes, lines
+
+
+def _format_shape(shape: Any) -> str:
+    if not isinstance(shape, dict):
+        return "unknown"
+    kind = str(shape.get("kind") or "unknown")
+    keys = shape.get("keys") or []
+    text = kind
+    if keys:
+        text = f"{kind} keys [{', '.join(keys)}]"
+    if shape.get("spread"):
+        text += " + spread"
+    return text
+
+
 def extract_routes(routes_file: Path) -> list[dict]:
     """Extract API route definitions from routes/api.php.
 
@@ -1106,6 +1394,7 @@ def extract_contract(coolify_dir: str, version: str = "unknown") -> dict:
         "validation_patterns": {},
         "shared_validation_rules": {},
         "request_gates": [],
+        "responses": {},
     }
 
     # Model definitions
@@ -1180,6 +1469,8 @@ def extract_contract(coolify_dir: str, version: str = "unknown") -> dict:
             contract["endpoints"][endpoint_key] = {
                 "allowed_fields": fields,
             }
+        for method, shape in extract_response_shapes(content).items():
+            contract["responses"][f"{ctrl_file.stem}::{method}"] = shape
         for gate in extract_request_gates(content, allowed):
             contract["request_gates"].append({
                 "endpoint": f"{ctrl_file.stem}::{gate['method']}",
@@ -1201,6 +1492,7 @@ def extract_contract(coolify_dir: str, version: str = "unknown") -> dict:
     contract["routes"] = extract_routes(routes_file)
 
     contract["request_gates"].sort(key=lambda g: (g["endpoint"], g["flag"]))
+    contract["responses"] = dict(sorted(contract["responses"].items()))
     return contract
 
 
