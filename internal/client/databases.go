@@ -485,14 +485,20 @@ type BackupExecution struct {
 }
 
 // ListBackupExecutions returns all executions for a database backup.
+// Coolify <= 4.7.10 returns {"executions":[...]}. Coolify 4.8 returns
+// the array itself. The provider does not send page or per_page, so the
+// array is the full history.
 func (c *Client) ListBackupExecutions(ctx context.Context, dbUUID, backupUUID string) ([]BackupExecution, error) {
-	var wrapper struct {
-		Executions []BackupExecution `json:"executions"`
-	}
-	if err := c.do(ctx, http.MethodGet, fmt.Sprintf("/api/v1/databases/%s/backups/%s/executions", url.PathEscape(dbUUID), url.PathEscape(backupUUID)), nil, &wrapper); err != nil {
+	var raw json.RawMessage
+	path := fmt.Sprintf("/api/v1/databases/%s/backups/%s/executions", url.PathEscape(dbUUID), url.PathEscape(backupUUID))
+	if err := c.do(ctx, http.MethodGet, path, nil, &raw); err != nil {
 		return nil, fmt.Errorf("listing backup executions for database %s backup %s: %w", dbUUID, backupUUID, err)
 	}
-	return wrapper.Executions, nil
+	execs, err := decodeArrayOrObjectKey[BackupExecution](raw, "executions")
+	if err != nil {
+		return nil, fmt.Errorf("listing backup executions for database %s backup %s: %w", dbUUID, backupUUID, err)
+	}
+	return execs, nil
 }
 
 // DeleteBackupExecution deletes a specific backup execution.

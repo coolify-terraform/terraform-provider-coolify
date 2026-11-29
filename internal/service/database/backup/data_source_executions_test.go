@@ -52,6 +52,35 @@ data "coolify_backup_executions" "test" {
 	})
 }
 
+func TestBackupExecutionsDataSource_ArrayBody(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/databases/{dbUUID}/backups/{backupUUID}/executions", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"uuid":"exec-009","status":"success","created_at":"2026-11-29T00:00:00Z","size":8}]`))
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.8.0-rc.1"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+data "coolify_backup_executions" "test" {
+  database_uuid = "eeee0001-0001-4000-8000-000000000001"
+  backup_uuid   = "ffff0001-0001-4000-8000-000000000001"
+}
+`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("data.coolify_backup_executions.test", "executions.#", "1"),
+				resource.TestCheckResourceAttr("data.coolify_backup_executions.test", "executions.0.uuid", "exec-009"),
+				resource.TestCheckResourceAttr("data.coolify_backup_executions.test", "executions.0.status", "success"),
+				resource.TestCheckResourceAttr("data.coolify_backup_executions.test", "executions.0.size", "8"),
+			),
+		}},
+	})
+}
+
 func TestBackupExecutionsDataSource_APIError(t *testing.T) {
 	t.Parallel()
 	mockSrv := httptest.NewServer(acctest.WithVersionEndpoint(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

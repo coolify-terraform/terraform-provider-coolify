@@ -5339,6 +5339,23 @@ func TestClient_ListBackupExecutions(t *testing.T) {
 	assert.Equal(t, "2025-01-02T00:00:00Z", execs[1].CreatedAt)
 }
 
+func TestClient_ListBackupExecutionsArray(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/v1/databases/db-uuid-1/backups/bk-uuid-1/executions", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"uuid":"exec-9","status":"success","created_at":"2026-11-29T00:00:00Z","size":8}]`))
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	execs, err := c.ListBackupExecutions(context.Background(), "db-uuid-1", "bk-uuid-1")
+	require.NoError(t, err)
+	require.Len(t, execs, 1)
+	assert.Equal(t, "exec-9", execs[0].UUID)
+	assert.Equal(t, int64(8), execs[0].Size)
+}
+
 func TestClient_DeleteBackupExecution(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
