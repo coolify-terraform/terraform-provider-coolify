@@ -41,6 +41,9 @@ var registryExtrasNotInContract = map[string]bool{
 	"GET /services/{uuid}/vulnerabilities":     true,
 	"GET /databases/{uuid}/vulnerabilities":    true,
 	"GET /gitea-apps":                          true,
+	// Coolify 4.8 routes. The pin contract is still v4.6.0.
+	"GET /notifications/ntfy":   true,
+	"PATCH /notifications/ntfy": true,
 }
 
 // coveredEndpoints returns the provider's route coverage registry.
@@ -304,6 +307,7 @@ func coveredEndpoints() map[string]coverageStatus {
 		"GET /notifications/discord":                                                    covered("coolify_notification_discord", "v0.1.14"),
 		"GET /notifications/email":                                                      covered("coolify_notification_email", "v0.1.14"),
 		"GET /settings/email":                                                           covered("coolify_instance_email_settings", "v0.1.18"),
+		"GET /notifications/ntfy":                                                       covered("coolify_notification_ntfy", "v0.2.0"),
 		"GET /notifications/pushover":                                                   covered("coolify_notification_pushover", "v0.1.14"),
 		"GET /notifications/slack":                                                      covered("coolify_notification_slack", "v0.1.14"),
 		"GET /notifications/telegram":                                                   covered("coolify_notification_telegram", "v0.1.14"),
@@ -348,6 +352,7 @@ func coveredEndpoints() map[string]coverageStatus {
 		"PATCH /notifications/discord":                                                  covered("coolify_notification_discord", "v0.1.14"),
 		"PATCH /notifications/email":                                                    covered("coolify_notification_email", "v0.1.14"),
 		"PATCH /settings/email":                                                         covered("coolify_instance_email_settings", "v0.1.18"),
+		"PATCH /notifications/ntfy":                                                     covered("coolify_notification_ntfy", "v0.2.0"),
 		"PATCH /notifications/pushover":                                                 covered("coolify_notification_pushover", "v0.1.14"),
 		"PATCH /notifications/slack":                                                    covered("coolify_notification_slack", "v0.1.14"),
 		"PATCH /notifications/telegram":                                                 covered("coolify_notification_telegram", "v0.1.14"),

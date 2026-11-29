@@ -324,6 +324,13 @@ application, null uses the server setting. `none` turns the resolver off.
 | `smtp_host` on `coolify_notification_email` | Coolify resolves the host on PATCH and rejects a name that does not resolve. |
 | `image_vulnerabilities` on notification channels | Send a notification when an image scan finds vulnerabilities. Telegram also has `thread_image_vulnerabilities`. On older instances, true is rejected because Coolify will not send those notifications. false is kept in state and is not sent. The Telegram thread id is kept in state and is not sent. |
 
+### Requires Coolify ≥ 4.8.0
+
+| Resource / attribute | Role |
+|----------------------|------|
+| `coolify_notification_ntfy` | Team Ntfy notification settings (`GET`/`PATCH /notifications/ntfy`). The route does not exist before v4.8.0, so create and read fail on older instances. |
+| `coolify_storage_backup` read | `GET .../storages/{uuid}/backups` refreshes the schedule. Older instances keep the schedule from state and only check that the storage still exists. |
+
 `coolify_service_application` configures an application the compose service already created. Fields that older Coolify accepts, such as `url` and `description`, are still sent. There is no DELETE for this object. Destroy drops Terraform state and leaves the container and its URL in place.
 
 ## What "does not work" means in practice

@@ -367,7 +367,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 ## Acceptance Test Coverage
 
-### Resources (66 total)
+### Resources (67 total)
 
 | Resource | Acc Test | Create | Update | Import | Notes |
 |----------|----------|--------|--------|--------|-------|
@@ -398,6 +398,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_instance_email_settings` | Yes | Yes | Yes | Yes | Instance singleton; requires Coolify >= v4.3.10 and a root-team token |
 | `coolify_notification_telegram` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_slack` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
+| `coolify_notification_ntfy` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.8.0 |
 | `coolify_notification_pushover` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_server` | Yes | Yes | Yes | Yes | RFC 5737 IP (192.0.2.1), not reachable |
@@ -434,7 +435,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_server_docker_registry` | Yes | Yes | Yes | Yes | Coolify 4.4 tip only. Skips when the registry route is absent. Login steps also skip unless `COOLIFY_DOCKER_REGISTRY_USERNAME` and `COOLIFY_DOCKER_REGISTRY_PASSWORD` are set, because Coolify runs `docker login` on the server |
 | `coolify_application_destination` | Unit | Yes | N/A | Yes | Extra destination only; requires Coolify >= v4.2.0 |
 
-### Data Sources (84 total)
+### Data Sources (85 total)
 
 | Data Source | Acc Test | Notes |
 |-------------|----------|-------|
@@ -444,6 +445,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_instance_email_settings` | Yes | Instance singleton; Coolify >= v4.3.10; root-team token |
 | `coolify_notification_telegram` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Team singleton; Coolify >= v4.3.0 |
+| `coolify_notification_ntfy` | Yes | Team singleton; Coolify >= v4.8.0 |
 | `coolify_notification_pushover` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_gitlab_app` | Unit | Requires Coolify >= v4.3.0 |
 | `coolify_gitlab_apps` | Unit | Requires Coolify >= v4.3.0 |
@@ -517,7 +519,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 - **Resources**: 47/47 direct acceptance coverage
 - **Data Sources**: 45/45 direct acceptance coverage
-- **Total acceptance test functions**: 167
+- **Total acceptance test functions**: 169
 
 ### Primary-field update coverage
 

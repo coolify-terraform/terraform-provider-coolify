@@ -11,9 +11,9 @@ It is a **route inventory** against Coolify source (`testdata/contracts/coolify-
 - **Resource and attribute docs:** [docs/](docs/) (also on the Terraform Registry)
 - **Field-level gaps** (numeric FKs, UI-only columns on an existing GET) live in `internal/spectest/contract_skips.go`, not in this route list.
 
-**Coverage**: 279 covered / 355 registry entries (78.6%)  
+**Coverage**: 281 covered / 357 registry entries (78.7%)  
 **Planned**: 0 | **Skipped**: 76  
-**Registry size**: 355 (contract routes + allowlisted extras)
+**Registry size**: 357 (contract routes + allowlisted extras)
 
 ## What Terraform does not wrap
 
@@ -504,6 +504,13 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /notifications/email` | v0.1.14 |
 | `PATCH /notifications/email` | v0.1.14 |
+
+### `coolify_notification_ntfy`
+
+| Route | Since |
+|-------|-------|
+| `GET /notifications/ntfy` | v0.2.0 |
+| `PATCH /notifications/ntfy` | v0.2.0 |
 
 ### `coolify_notification_pushover`
 
@@ -1291,6 +1298,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /hostinger/templates` | covered | `data.coolify_hostinger_templates` |
 | `GET /notifications/discord` | covered | `coolify_notification_discord` |
 | `GET /notifications/email` | covered | `coolify_notification_email` |
+| `GET /notifications/ntfy` | covered | `coolify_notification_ntfy` |
 | `GET /notifications/pushover` | covered | `coolify_notification_pushover` |
 | `GET /notifications/slack` | covered | `coolify_notification_slack` |
 | `GET /notifications/telegram` | covered | `coolify_notification_telegram` |
@@ -1386,6 +1394,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `PATCH /gitlab-apps/{gitlab_app_id}` | covered | `coolify_gitlab_app` |
 | `PATCH /notifications/discord` | covered | `coolify_notification_discord` |
 | `PATCH /notifications/email` | covered | `coolify_notification_email` |
+| `PATCH /notifications/ntfy` | covered | `coolify_notification_ntfy` |
 | `PATCH /notifications/pushover` | covered | `coolify_notification_pushover` |
 | `PATCH /notifications/slack` | covered | `coolify_notification_slack` |
 | `PATCH /notifications/telegram` | covered | `coolify_notification_telegram` |
