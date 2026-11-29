@@ -162,7 +162,7 @@ class WorkflowTriggerTests(unittest.TestCase):
         self.assertIn("labels: ['contract-drift', 'ready']", triage)
 
     def test_contract_freshness_defers_to_open_channel_issue(self) -> None:
-        # Weekly freshness and the 6-hour channel watch both detect tip
+        # Weekly freshness and the hourly channel watch both detect tip
         # API drift. An open coolify-channel issue is the tracker
         # (lesson from #825 vs #799, repeated as #895 vs #894).
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")

@@ -432,13 +432,13 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
         checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     status_line = (
-        f"**Last checked:** {checked_at}. The table is the latest status. "
-        "GitHub's opened date is when this watch started, not this check."
+        f"**Last checked:** {checked_at}. The table is the latest status."
     )
     replace_note = (
-        "When the **pin** or **target version in the title** changes, the "
-        "channel job closes this issue and opens a new one. Do not add "
-        "status comments."
+        "A change in a channel version, a GitHub release, or an API drift "
+        "count closes this issue and opens a new one. That new issue is "
+        "the fresh status. An unchanged snapshot only rewrites "
+        "**Last checked**. Do not add status comments."
     )
 
     tip_block = ""
@@ -707,7 +707,11 @@ def decide(
         action = "none"
 
     if existing_title and action != "none":
-        if existing_title.strip() != title.strip():
+        # Same title used to keep one issue forever (#1089). A dated
+        # nightly publish does not change the title, and the body then
+        # stayed stale until the next edit. Close and open so the new
+        # issue is the snapshot. An unchanged hour still updates in place.
+        if existing_title.strip() != title.strip() or channels_changed:
             action = "replace"
         elif action == "open":
             action = "update"
@@ -1155,9 +1159,9 @@ def apply_decision(decision: Decision) -> int:
                 "completed",
                 "--comment",
                 (
-                    f"Superseded by #{new_number}. The pin or channel target "
-                    "changed, so this watch is replaced instead of collecting "
-                    "more comments."
+                    f"Superseded by #{new_number}. The channel snapshot changed, "
+                    "so this watch is closed and the new issue is the fresh "
+                    "status."
                 ),
             ]
         )

@@ -507,7 +507,8 @@ class TestDecide(unittest.TestCase):
             previous=second_prev,
             existing_title=first.title,
         )
-        self.assertEqual(again.action, "update")
+        self.assertEqual(again.action, "replace")
+        self.assertEqual(again.title, first.title)
 
     def test_same_title_updates_existing_issue(self):
         snap = cc.ChannelSnapshot(
@@ -518,6 +519,69 @@ class TestDecide(unittest.TestCase):
         again = cc.decide(snap, existing_title=first.title)
         self.assertEqual(again.action, "update")
         self.assertEqual(again.title, first.title)
+
+    def test_dated_nightly_publish_replaces_open_issue(self):
+        previous = {
+            "stable": "4.6.0",
+            "nightly": "4.7.0-alpha.0.20261106.1",
+            "pin": "4.4.2",
+            "prereleases": [],
+            "latest_release": "4.6.0",
+            "tip_version": "4.6.0",
+            "tip_contract_diff_count": 0,
+            "preview_contract_diff_count": 0,
+        }
+        current = cc.ChannelSnapshot(
+            stable="4.6.0",
+            nightly="4.7.0-alpha.0.20261107.1",
+            pin="4.4.2",
+            latest_release="4.6.0",
+            tip_version="4.6.0",
+        )
+        first = cc.decide(current, previous=previous)
+        replaced = cc.decide(
+            current,
+            previous=previous,
+            existing_title=first.title,
+        )
+        self.assertEqual(replaced.title, first.title)
+        self.assertEqual(replaced.action, "replace")
+        same = cc.decide(
+            current,
+            previous={**previous, "nightly": "4.7.0-alpha.0.20261107.1"},
+            existing_title=first.title,
+        )
+        self.assertEqual(same.action, "update")
+
+    def test_drift_count_change_replaces_open_issue(self):
+        snap = cc.ChannelSnapshot(
+            stable="4.7.10",
+            nightly="4.8.0-rc.1",
+            pin="4.6.0",
+            latest_release="4.8.0-rc.1",
+            tip_version="4.7.10",
+            preview="4.8.0-rc.1",
+            tip_contract_diff_count=76,
+            preview_contract_diff_count=160,
+        )
+        title = cc.decide(snap).title
+        replaced = cc.decide(
+            snap,
+            previous={
+                "stable": "4.7.10",
+                "nightly": "4.8.0-rc.1",
+                "pin": "4.6.0",
+                "prereleases": [],
+                "latest_release": "4.8.0-rc.1",
+                "tip_version": "4.7.10",
+                "preview": "4.8.0-rc.1",
+                "tip_contract_diff_count": 67,
+                "preview_contract_diff_count": 160,
+            },
+            existing_title=title,
+        )
+        self.assertEqual(replaced.action, "replace")
+        self.assertEqual(replaced.title, title)
 
     def test_pin_or_target_change_replaces_issue(self):
         snap = cc.ChannelSnapshot(
