@@ -39,6 +39,11 @@ func (d *discordDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			Sensitive:           true,
 		},
 		"ping_enabled": notificationcommon.BoolComputed("Whether Discord @here / role pings are enabled."),
+		"ping_text": schema.StringAttribute{
+			MarkdownDescription: "Discord ping text. Requires Coolify >= v4.8.0. Coolify may omit this unless the API token can read sensitive fields.",
+			Computed:            true,
+			Sensitive:           true,
+		},
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads the current team's Discord notification settings. " +

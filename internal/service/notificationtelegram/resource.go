@@ -197,7 +197,9 @@ func updateInputFromPlan(plan, state model) (client.UpdateTelegramNotificationIn
 
 func flatten(c *client.Client, api *client.TelegramNotificationSettings, m *model) error {
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	priorThread := m.ThreadImageVulnerabilities
+	priorAutoThread := m.ThreadServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -211,6 +213,10 @@ func flatten(c *client.Client, api *client.TelegramNotificationSettings, m *mode
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
 		m.RestoreThreadImageVulnerabilities(priorThread)
+	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
+		m.RestoreThreadServerAutoUpdate(priorAutoThread)
 	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.Enabled = types.BoolValue(api.Enabled)

@@ -25,6 +25,7 @@ type EventModel struct {
 	ServerPatch          types.Bool `tfsdk:"server_patch"`
 	TraefikOutdated      types.Bool `tfsdk:"traefik_outdated"`
 	ImageVulnerabilities types.Bool `tfsdk:"image_vulnerabilities"`
+	ServerAutoUpdate     types.Bool `tfsdk:"server_auto_update"`
 }
 
 // CreateUpdate returns PATCH event pointers for every known plan value.
@@ -46,6 +47,7 @@ func (e EventModel) CreateUpdate() client.NotificationEventUpdate {
 		ServerPatch:          flex.BoolValueOrNull(e.ServerPatch),
 		TraefikOutdated:      flex.BoolValueOrNull(e.TraefikOutdated),
 		ImageVulnerabilities: flex.BoolValueOrNull(e.ImageVulnerabilities),
+		ServerAutoUpdate:     flex.BoolValueOrNull(e.ServerAutoUpdate),
 	}
 }
 
@@ -68,6 +70,7 @@ func (e EventModel) DiffUpdate(state EventModel) client.NotificationEventUpdate 
 		ServerPatch:          flex.BoolIfChanged(e.ServerPatch, state.ServerPatch),
 		TraefikOutdated:      flex.BoolIfChanged(e.TraefikOutdated, state.TraefikOutdated),
 		ImageVulnerabilities: flex.BoolIfChanged(e.ImageVulnerabilities, state.ImageVulnerabilities),
+		ServerAutoUpdate:     flex.BoolIfChanged(e.ServerAutoUpdate, state.ServerAutoUpdate),
 	}
 }
 
@@ -89,6 +92,7 @@ func (e *EventModel) FlattenEvents(src client.NotificationEvents) {
 	e.ServerPatch = types.BoolValue(src.ServerPatch)
 	e.TraefikOutdated = types.BoolValue(src.TraefikOutdated)
 	e.ImageVulnerabilities = types.BoolValue(src.ImageVulnerabilities)
+	e.ServerAutoUpdate = types.BoolValue(src.ServerAutoUpdate)
 }
 
 // RestoreImageVulnerabilities keeps false when Coolify omitted the v4.7 flag.
@@ -100,4 +104,14 @@ func (e *EventModel) RestoreImageVulnerabilities(prior types.Bool) {
 		return
 	}
 	e.ImageVulnerabilities = types.BoolNull()
+}
+
+// RestoreServerAutoUpdate keeps false when Coolify omitted the v4.8 flag.
+// A stored true was never sent, so it becomes null instead of staying true.
+func (e *EventModel) RestoreServerAutoUpdate(prior types.Bool) {
+	if !prior.IsNull() && !prior.IsUnknown() && !prior.ValueBool() {
+		e.ServerAutoUpdate = prior
+		return
+	}
+	e.ServerAutoUpdate = types.BoolNull()
 }

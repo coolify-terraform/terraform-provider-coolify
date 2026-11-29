@@ -5,7 +5,7 @@ import (
 	"reflect"
 )
 
-// NotificationEvents is the 15 shared Coolify notification event flags
+// NotificationEvents is the shared Coolify notification event flags
 // (channel-agnostic). Field names must match the exported event fields on
 // every *NotificationSettings and Update*NotificationInput struct.
 type NotificationEvents struct {
@@ -25,6 +25,7 @@ type NotificationEvents struct {
 	ServerPatch          bool
 	TraefikOutdated      bool
 	ImageVulnerabilities bool
+	ServerAutoUpdate     bool
 }
 
 // NotificationEventUpdate is the PATCH form of NotificationEvents (nil = omit).
@@ -45,6 +46,7 @@ type NotificationEventUpdate struct {
 	ServerPatch          *bool
 	TraefikOutdated      *bool
 	ImageVulnerabilities *bool
+	ServerAutoUpdate     *bool
 }
 
 // ApplyEventUpdate copies shared event pointers onto a channel Update* input.

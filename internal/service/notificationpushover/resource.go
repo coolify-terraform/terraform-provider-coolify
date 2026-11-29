@@ -220,6 +220,7 @@ func updateInputFromPlan(plan, state model) (client.UpdatePushoverNotificationIn
 
 func flatten(c *client.Client, api *client.PushoverNotificationSettings, m *model) error {
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -227,6 +228,9 @@ func flatten(c *client.Client, api *client.PushoverNotificationSettings, m *mode
 	m.FlattenEvents(ev)
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
+	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
 	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.Enabled = types.BoolValue(api.Enabled)

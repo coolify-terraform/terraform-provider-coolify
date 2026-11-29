@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -43,8 +42,6 @@ type model struct {
 	PriorityInfo    types.Int64 `tfsdk:"priority_info"`
 	PriorityWarning types.Int64 `tfsdk:"priority_warning"`
 	PriorityError   types.Int64 `tfsdk:"priority_error"`
-
-	ServerAutoUpdate types.Bool `tfsdk:"server_auto_update"`
 
 	notificationcommon.EventModel
 }
@@ -112,12 +109,6 @@ func channelAttrs() map[string]schema.Attribute {
 		"priority_info":    priority("Priority for info notifications.", 3),
 		"priority_warning": priority("Priority for warning notifications.", 4),
 		"priority_error":   priority("Priority for error notifications.", 5),
-		"server_auto_update": schema.BoolAttribute{
-			MarkdownDescription: "Notify when a server auto-update finishes. Requires Coolify >= v4.8.0.",
-			Optional:            true,
-			Computed:            true,
-			Default:             booldefault.StaticBool(false),
-		},
 	}
 }
 
@@ -216,8 +207,7 @@ func (r *ntfyResource) ImportState(ctx context.Context, req resource.ImportState
 
 func createInputFromPlan(plan model) (client.UpdateNtfyNotificationInput, error) {
 	in := client.UpdateNtfyNotificationInput{
-		Enabled:          flex.BoolValueOrNull(plan.Enabled),
-		ServerAutoUpdate: flex.BoolValueOrNull(plan.ServerAutoUpdate),
+		Enabled: flex.BoolValueOrNull(plan.Enabled),
 	}
 	if err := client.ApplyEventUpdate(&in, plan.CreateUpdate()); err != nil {
 		return in, err
@@ -237,8 +227,7 @@ func createInputFromPlan(plan model) (client.UpdateNtfyNotificationInput, error)
 
 func updateInputFromPlan(plan, state model) (client.UpdateNtfyNotificationInput, error) {
 	in := client.UpdateNtfyNotificationInput{
-		Enabled:          flex.BoolIfChanged(plan.Enabled, state.Enabled),
-		ServerAutoUpdate: flex.BoolIfChanged(plan.ServerAutoUpdate, state.ServerAutoUpdate),
+		Enabled: flex.BoolIfChanged(plan.Enabled, state.Enabled),
 	}
 	if err := client.ApplyEventUpdate(&in, plan.DiffUpdate(state.EventModel)); err != nil {
 		return in, err
@@ -258,6 +247,7 @@ func updateInputFromPlan(plan, state model) (client.UpdateNtfyNotificationInput,
 
 func flatten(c *client.Client, api *client.NtfyNotificationSettings, m *model) error {
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -266,9 +256,11 @@ func flatten(c *client.Client, api *client.NtfyNotificationSettings, m *model) e
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
 	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
+	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.Enabled = types.BoolValue(api.Enabled)
-	m.ServerAutoUpdate = types.BoolValue(api.ServerAutoUpdate)
 	flex.SetStringPreserveEmpty(&m.URL, api.URL)
 	flex.SetStringPreserveEmpty(&m.Topic, api.Topic)
 	flex.SetStringPreserveEmpty(&m.AuthMethod, api.AuthMethod)

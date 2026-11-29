@@ -15,17 +15,16 @@ import (
 )
 
 type mockNtfy struct {
-	mu               sync.Mutex
-	Enabled          bool
-	URL              string
-	Topic            string
-	AuthMethod       string
-	Token            string
-	ServerAutoUpdate bool
-	PrioritySuccess  int
-	PriorityInfo     int
-	PriorityWarning  int
-	PriorityError    int
+	mu              sync.Mutex
+	Enabled         bool
+	URL             string
+	Topic           string
+	AuthMethod      string
+	Token           string
+	PrioritySuccess int
+	PriorityInfo    int
+	PriorityWarning int
+	PriorityError   int
 	notificationcommon.EventStore
 }
 
@@ -33,18 +32,17 @@ func (m *mockNtfy) snapshot() map[string]interface{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := map[string]interface{}{
-		"id":                                    1,
-		"team_id":                               0,
-		"ntfy_enabled":                          m.Enabled,
-		"ntfy_url":                              m.URL,
-		"ntfy_topic":                            m.Topic,
-		"ntfy_auth_method":                      m.AuthMethod,
-		"ntfy_token":                            m.Token,
-		"server_auto_update_ntfy_notifications": m.ServerAutoUpdate,
-		"ntfy_priority_success_events":          m.PrioritySuccess,
-		"ntfy_priority_info_events":             m.PriorityInfo,
-		"ntfy_priority_warning_events":          m.PriorityWarning,
-		"ntfy_priority_error_events":            m.PriorityError,
+		"id":                           1,
+		"team_id":                      0,
+		"ntfy_enabled":                 m.Enabled,
+		"ntfy_url":                     m.URL,
+		"ntfy_topic":                   m.Topic,
+		"ntfy_auth_method":             m.AuthMethod,
+		"ntfy_token":                   m.Token,
+		"ntfy_priority_success_events": m.PrioritySuccess,
+		"ntfy_priority_info_events":    m.PriorityInfo,
+		"ntfy_priority_warning_events": m.PriorityWarning,
+		"ntfy_priority_error_events":   m.PriorityError,
 	}
 	m.PutSnapshot(out, "ntfy")
 	return out
@@ -73,7 +71,6 @@ func newMockServer(store *mockNtfy) *httptest.Server {
 		notificationcommon.StringFromBody(body, "ntfy_topic", &store.Topic)
 		notificationcommon.StringFromBody(body, "ntfy_auth_method", &store.AuthMethod)
 		notificationcommon.StringFromBody(body, "ntfy_token", &store.Token)
-		notificationcommon.BoolFromBody(body, "server_auto_update_ntfy_notifications", &store.ServerAutoUpdate)
 		intFromBody(body, "ntfy_priority_success_events", &store.PrioritySuccess)
 		intFromBody(body, "ntfy_priority_info_events", &store.PriorityInfo)
 		intFromBody(body, "ntfy_priority_warning_events", &store.PriorityWarning)

@@ -44,9 +44,11 @@ resource "coolify_notification_discord" "main" {
 - `enabled` (Boolean) Whether Discord notifications are enabled for the team.
 - `image_vulnerabilities` (Boolean) Whether to send Discord notifications for image vulnerabilities events. Requires Coolify >= v4.7.0. On older instances, true is rejected because Coolify will not send those notifications. false is kept in state and is not sent.
 - `ping_enabled` (Boolean) Whether Discord @here / role pings are enabled.
+- `ping_text` (String, Sensitive) Text Coolify mentions when ping_enabled is true. Coolify uses `@here` when this is empty. Requires Coolify >= v4.8.0. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root).
 - `restart_limit_reached` (Boolean) Whether to send Discord notifications for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14). Omit on older instances; the API rejects the field with HTTP 422.
 - `scheduled_task_failure` (Boolean) Whether to send Discord notifications for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether to send Discord notifications for scheduled task success events.
+- `server_auto_update` (Boolean) Whether to send Discord notifications for server auto-update events. Requires Coolify >= v4.8.0. On older instances, true is rejected. false is kept in state and is not sent.
 - `server_disk_usage` (Boolean) Whether to send Discord notifications for server disk usage events.
 - `server_patch` (Boolean) Whether to send Discord notifications for server patch events.
 - `server_reachable` (Boolean) Whether to send Discord notifications for server reachable events.

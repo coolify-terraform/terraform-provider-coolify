@@ -25,9 +25,10 @@ type webhookResource struct {
 }
 
 type model struct {
-	ID         types.String `tfsdk:"id"`
-	Enabled    types.Bool   `tfsdk:"enabled"`
-	WebhookURL types.String `tfsdk:"webhook_url"`
+	ID                  types.String `tfsdk:"id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	WebhookURL          types.String `tfsdk:"webhook_url"`
+	AuthorizationHeader types.String `tfsdk:"authorization_header"`
 
 	notificationcommon.EventModel
 }
@@ -52,6 +53,15 @@ func (r *webhookResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			Optional:  true,
 			Computed:  true,
 			Sensitive: true,
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
+		"authorization_header": schema.StringAttribute{
+			MarkdownDescription: "Authorization header sent with the webhook. Requires Coolify >= v4.8.0. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root).",
+			Optional:            true,
+			Computed:            true,
+			Sensitive:           true,
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},
@@ -185,6 +195,10 @@ func createInputFromPlan(plan model) (client.UpdateWebhookNotificationInput, err
 		v := plan.WebhookURL.ValueString()
 		in.Webhook = &v
 	}
+	if flex.StringValueConfigured(plan.AuthorizationHeader) {
+		v := plan.AuthorizationHeader.ValueString()
+		in.AuthorizationHeader = &v
+	}
 	return in, nil
 }
 
@@ -198,11 +212,15 @@ func updateInputFromPlan(plan, state model) (client.UpdateWebhookNotificationInp
 	if w := flex.StringIfChanged(plan.WebhookURL, state.WebhookURL); w != nil {
 		in.Webhook = w
 	}
+	if w := flex.StringIfChanged(plan.AuthorizationHeader, state.AuthorizationHeader); w != nil {
+		in.AuthorizationHeader = w
+	}
 	return in, nil
 }
 
 func flatten(c *client.Client, api *client.WebhookNotificationSettings, m *model) error {
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -211,8 +229,12 @@ func flatten(c *client.Client, api *client.WebhookNotificationSettings, m *model
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
 	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
+	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.Enabled = types.BoolValue(api.Enabled)
 	flex.SetStringPreserveEmpty(&m.WebhookURL, api.Webhook)
+	flex.SetStringPreserveEmpty(&m.AuthorizationHeader, api.AuthorizationHeader)
 	return nil
 }

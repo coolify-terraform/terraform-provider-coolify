@@ -37,6 +37,7 @@ output "notifications" {
 - `restart_limit_reached` (Boolean) Whether Slack notifications are sent for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14).
 - `scheduled_task_failure` (Boolean) Whether Slack notifications are sent for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether Slack notifications are sent for scheduled task success events.
+- `server_auto_update` (Boolean) Whether Slack notifications are sent for server auto-update events.
 - `server_disk_usage` (Boolean) Whether Slack notifications are sent for server disk usage events.
 - `server_patch` (Boolean) Whether Slack notifications are sent for server patch events.
 - `server_reachable` (Boolean) Whether Slack notifications are sent for server reachable events.

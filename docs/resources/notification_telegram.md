@@ -50,6 +50,7 @@ resource "coolify_notification_telegram" "main" {
 - `restart_limit_reached` (Boolean) Whether to send Telegram notifications for restart limit reached events. Requires Coolify >= v4.3.15 (not in tag v4.3.14). Omit on older instances; the API rejects the field with HTTP 422.
 - `scheduled_task_failure` (Boolean) Whether to send Telegram notifications for scheduled task failure events.
 - `scheduled_task_success` (Boolean) Whether to send Telegram notifications for scheduled task success events.
+- `server_auto_update` (Boolean) Whether to send Telegram notifications for server auto-update events. Requires Coolify >= v4.8.0. On older instances, true is rejected. false is kept in state and is not sent.
 - `server_disk_usage` (Boolean) Whether to send Telegram notifications for server disk usage events.
 - `server_patch` (Boolean) Whether to send Telegram notifications for server patch events.
 - `server_reachable` (Boolean) Whether to send Telegram notifications for server reachable events.
@@ -65,6 +66,7 @@ resource "coolify_notification_telegram" "main" {
 - `thread_restart_limit_reached` (String, Sensitive) Telegram forum thread ID for restart_limit_reached events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.
 - `thread_scheduled_task_failure` (String, Sensitive) Telegram forum thread ID for scheduled_task_failure events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.
 - `thread_scheduled_task_success` (String, Sensitive) Telegram forum thread ID for scheduled_task_success events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.
+- `thread_server_auto_update` (String, Sensitive) Telegram forum thread ID for server_auto_update events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import. Requires Coolify >= v4.8.0. On older instances the provider keeps the value in state and does not send it.
 - `thread_server_disk_usage` (String, Sensitive) Telegram forum thread ID for server_disk_usage events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.
 - `thread_server_patch` (String, Sensitive) Telegram forum thread ID for server_patch events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.
 - `thread_server_reachable` (String, Sensitive) Telegram forum thread ID for server_reachable events. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root). Preserve after import.

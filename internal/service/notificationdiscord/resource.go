@@ -30,6 +30,7 @@ type model struct {
 	Enabled     types.Bool   `tfsdk:"enabled"`
 	WebhookURL  types.String `tfsdk:"webhook_url"`
 	PingEnabled types.Bool   `tfsdk:"ping_enabled"`
+	PingText    types.String `tfsdk:"ping_text"`
 
 	notificationcommon.EventModel
 }
@@ -59,6 +60,15 @@ func (r *discordResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 		},
 		"ping_enabled": notificationcommon.BoolOptComputed("Whether Discord @here / role pings are enabled."),
+		"ping_text": schema.StringAttribute{
+			MarkdownDescription: "Text Coolify mentions when ping_enabled is true. Coolify uses `@here` when this is empty. Requires Coolify >= v4.8.0. Sensitive; Coolify may omit it on read unless the API token can read sensitive fields (`read:sensitive` or root).",
+			Optional:            true,
+			Computed:            true,
+			Sensitive:           true,
+			PlanModifiers: []planmodifier.String{
+				stringplanmodifier.UseStateForUnknown(),
+			},
+		},
 	}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the current team's Discord notification settings in Coolify. " +
@@ -189,6 +199,10 @@ func createInputFromPlan(plan model) (client.UpdateDiscordNotificationInput, err
 		v := plan.WebhookURL.ValueString()
 		in.Webhook = &v
 	}
+	if flex.StringValueConfigured(plan.PingText) {
+		v := plan.PingText.ValueString()
+		in.PingText = &v
+	}
 	return in, nil
 }
 
@@ -203,11 +217,15 @@ func updateInputFromPlan(plan, state model) (client.UpdateDiscordNotificationInp
 	if w := flex.StringIfChanged(plan.WebhookURL, state.WebhookURL); w != nil {
 		in.Webhook = w
 	}
+	if w := flex.StringIfChanged(plan.PingText, state.PingText); w != nil {
+		in.PingText = w
+	}
 	return in, nil
 }
 
 func flatten(c *client.Client, api *client.DiscordNotificationSettings, m *model) error {
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -216,10 +234,14 @@ func flatten(c *client.Client, api *client.DiscordNotificationSettings, m *model
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
 	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
+	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.Enabled = types.BoolValue(api.Enabled)
 	m.PingEnabled = types.BoolValue(api.PingEnabled)
 	// Preserve webhook from state when API hides encrypted field.
 	flex.SetStringPreserveEmpty(&m.WebhookURL, api.Webhook)
+	flex.SetStringPreserveEmpty(&m.PingText, api.PingText)
 	return nil
 }

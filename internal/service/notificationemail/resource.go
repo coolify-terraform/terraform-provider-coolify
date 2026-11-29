@@ -375,6 +375,7 @@ func flatten(c *client.Client, api *client.EmailNotificationSettings, m *model) 
 		return fmt.Errorf("mapping notification settings: empty API response")
 	}
 	priorImage := m.ImageVulnerabilities
+	priorAuto := m.ServerAutoUpdate
 	ev, err := client.EventsFrom(api)
 	if err != nil {
 		return err
@@ -382,6 +383,9 @@ func flatten(c *client.Client, api *client.EmailNotificationSettings, m *model) 
 	m.FlattenEvents(ev)
 	if c == nil || !c.SupportsCoolify47() {
 		m.RestoreImageVulnerabilities(priorImage)
+	}
+	if c == nil || !c.SupportsCoolify48() {
+		m.RestoreServerAutoUpdate(priorAuto)
 	}
 	m.ID = types.StringValue(notificationcommon.ImportIDCurrent)
 	m.SMTPEnabled = types.BoolValue(api.SMTPEnabled)
