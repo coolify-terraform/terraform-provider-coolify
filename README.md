@@ -29,9 +29,9 @@ Provision Coolify with Terraform. Manage applications, databases, servers, backu
 
 | Area | Coverage |
 |---|---|
-| Managed resources | 67 |
-| Data sources | 85 |
-| Tests | 2040+ unit and acceptance tests |
+| Managed resources | 80 |
+| Data sources | 94 |
+| Tests | 2190+ unit and acceptance tests |
 | Scenario examples | 18 ACME Corp setups |
 | Adoption path | New stacks and incremental import of existing Coolify resources |
 

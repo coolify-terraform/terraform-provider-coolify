@@ -367,7 +367,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 ## Acceptance Test Coverage
 
-### Resources (67 total)
+### Resources (80 total)
 
 | Resource | Acc Test | Create | Update | Import | Notes |
 |----------|----------|--------|--------|--------|-------|
@@ -434,8 +434,21 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_server_docker_cleanup` | Unit | Yes | Yes | Yes | Requires Coolify >= v4.3.0; destroy leaves schedule |
 | `coolify_server_docker_registry` | Yes | Yes | Yes | Yes | Coolify 4.4 tip only. Skips when the registry route is absent. Login steps also skip unless `COOLIFY_DOCKER_REGISTRY_USERNAME` and `COOLIFY_DOCKER_REGISTRY_PASSWORD` are set, because Coolify runs `docker login` on the server |
 | `coolify_application_destination` | Unit | Yes | N/A | Yes | Extra destination only; requires Coolify >= v4.2.0 |
+| `coolify_application_archive` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0. Destroy deletes the application |
+| `coolify_application_archive_deploy` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0. Destroy does not delete the application |
+| `coolify_application_destination_deploy` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
+| `coolify_application_exec` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0. A stopped application returns no running container |
+| `coolify_application_preview_approval` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
+| `coolify_server_exec` | Yes | Yes | N/A | N/A | Requires Coolify >= v4.8.0. Skips when the terminal is disabled |
+| `coolify_database_influxdb` | Yes | Yes | Yes | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_project_config_link` | Yes | Yes | Yes | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_project_config_plan` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
+| `coolify_project_config_template_plan` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0. Needs a git source |
+| `coolify_project_config_template` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0. Needs a git source |
+| `coolify_project_config_apply` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
+| `coolify_project_config_revision_action` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
 
-### Data Sources (85 total)
+### Data Sources (94 total)
 
 | Data Source | Acc Test | Notes |
 |-------------|----------|-------|
@@ -514,12 +527,21 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_hostinger_ssh_keys` | Yes | Needs `COOLIFY_HOSTINGER_TOKEN`; Coolify >= v4.5.0 |
 | `coolify_hostinger_post_install_scripts` | Yes | Needs `COOLIFY_HOSTINGER_TOKEN`; Coolify >= v4.5.0 |
 | `coolify_server_docker_registries` | Yes | Coolify 4.4 tip only; skips when the registry route is absent |
+| `coolify_application_metrics` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_database_metrics` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_server_metrics` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_application_traffic` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_service_traffic` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_service_activity` | Yes | Requires Coolify >= v4.8.0 |
+| `coolify_environment_config_export` | Yes | Requires Coolify >= v4.8.0 and read:sensitive |
+| `coolify_application_config_export` | Unit | Requires Coolify >= v4.8.0 and read:sensitive |
+| `coolify_project_config_revisions` | Yes | Requires Coolify >= v4.8.0 |
 
 ### Coverage Summary
 
 - **Resources**: 47/47 direct acceptance coverage
 - **Data Sources**: 45/45 direct acceptance coverage
-- **Total acceptance test functions**: 169
+- **Total acceptance test functions**: 184
 
 ### Primary-field update coverage
 
@@ -531,7 +553,7 @@ Known splits:
 | Resource | Create vs update | Acc coverage |
 |----------|------------------|--------------|
 | `coolify_application_docker_image` | `DockerImageFormat` on create vs `dockerImageNameRules()` on PATCH | `TestAccDockerImageApplicationResource_CRUD` must change `docker_image` (#786) |
-| All 8 `coolify_database_*` | Create POST accepts `limits_*`. Post-create PATCH sends remaining allow-list fields only. Coolify PATCH `$allowedFields` rejects `is_log_drain_enabled`, `is_include_timestamps`, `enable_ssl`, and other UI-only keys. | Every `TestAcc*DatabaseResource_CRUD` must set and update `limits_memory`. Shared mock PATCH must 422 extra keys. Guard: `TestDatabaseCRUDFiles_SetLimitsMemory`. |
+| All 9 `coolify_database_*` | Create POST accepts `limits_*`. Post-create PATCH sends remaining allow-list fields only. Coolify PATCH `$allowedFields` rejects `is_log_drain_enabled`, `is_include_timestamps`, `enable_ssl`, and other UI-only keys. | Every `TestAcc*DatabaseResource_CRUD` must set and update `limits_memory`. Shared mock PATCH must 422 extra keys. Guard: `TestDatabaseCRUDFiles_SetLimitsMemory`. |
 | `coolify_application` (public git), `coolify_application_private_git`, `coolify_application_github_app` | PATCH accepts `ports_exposes`; description-only Update never proves that write path | Acc CRUD must change `ports_exposes` (3000 to 8080). Guard: `TestApplicationCRUDFiles_UpdatePrimaryField`. |
 | `coolify_application_dockerfile` | Coolify may override `ports_exposes`; health check path is on PATCH `$allowedFields` | Acc CRUD must set and update `health_check_path`. Same guard as above. |
 | `coolify_service` | Create POST accepts `type` plus compose fields. PATCH `$allowedFields` is name/description/compose/network/urls only. Extra keys 422. GET `applications` order can differ from HCL `urls`. | `TestAccServiceResource_CreateImport` must change `name`. `TestAccServiceResource_URLsOrder` sets two compose services with `urls` in reverse compose order. Guard: `TestServiceCRUDFiles_UpdatePrimaryField`. Write-path: `TestWriteCoverage_ServiceUpdateNoExtraKeys`. |

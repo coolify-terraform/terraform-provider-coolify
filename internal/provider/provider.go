@@ -13,8 +13,14 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/client"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/apisettings"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/application"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationarchive"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationdestination"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationdestinationdeploy"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationexec"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationmetrics"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationpreview"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationpreviewapproval"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/applicationtraffic"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/backupexecution"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/cloudinitscript"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/cloudtoken"
@@ -23,6 +29,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/backup"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/clickhouse"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/dragonfly"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/influxdb"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/keydb"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/mariadb"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/mongodb"
@@ -30,6 +37,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/postgresql"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/redis"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/database/sqlite"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/databasemetrics"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/deployment"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/destination"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/digitalocean"
@@ -53,6 +61,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationwebhook"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/privatekey"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/project"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/projectconfig"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/resourceaction"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/resourcelist"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/resourcetag"
@@ -63,14 +72,18 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/server"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/servercftunnel"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverdockercleanup"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverexec"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverimagescan"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverlogdrain"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/servermetrics"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverproxy"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serverregistry"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serversentinel"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/servervalidate"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/service"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serviceactivity"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/serviceapplication"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/servicetraffic"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/sharedenv"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/storage"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/tag"
@@ -291,6 +304,7 @@ func (p *coolifyProvider) Resources(_ context.Context) []func() resource.Resourc
 		// Databases (sorted alphabetically).
 		clickhouse.NewResource,
 		dragonfly.NewResource,
+		influxdb.NewResource,
 		keydb.NewResource,
 		mariadb.NewResource,
 		mongodb.NewResource,
@@ -299,58 +313,70 @@ func (p *coolifyProvider) Resources(_ context.Context) []func() resource.Resourc
 		redis.NewResource,
 		sqlite.NewResource,
 		// Other resources (sorted alphabetically by type name).
-		apisettings.NewResource,            // coolify_api_settings
-		applicationdestination.NewResource, // coolify_application_destination
-		applicationpreview.NewResource,     // coolify_application_preview
-		backupexecution.NewResource,        // coolify_backup_execution
-		cloudinitscript.NewResource,        // coolify_cloud_init_script
-		cloudtoken.NewResource,             // coolify_cloud_token
-		cloudtokenvalidate.NewResource,     // coolify_cloud_token_validate
-		backup.NewResource,                 // coolify_database_backup
-		deployment.NewResource,             // coolify_deployment
-		destination.NewResource,            // coolify_destination
-		environment.NewResource,            // coolify_environment
-		environmentvariable.NewResource,    // coolify_environment_variable
-		envsbulk.NewResource,               // coolify_envs_bulk
-		githubapp.NewResource,              // coolify_github_app
-		gitlabapp.NewResource,              // coolify_gitlab_app
-		instanceemail.NewResource,          // coolify_instance_email_settings
-		integrationtoken.NewResource,       // coolify_integration_token
-		secretmanagersource.NewResource,    // coolify_secret_manager_source
-		notificationdiscord.NewResource,    // coolify_notification_discord
-		notificationemail.NewResource,      // coolify_notification_email
-		notificationntfy.NewResource,       // coolify_notification_ntfy
-		notificationpushover.NewResource,   // coolify_notification_pushover
-		notificationslack.NewResource,      // coolify_notification_slack
-		notificationtelegram.NewResource,   // coolify_notification_telegram
-		notificationwebhook.NewResource,    // coolify_notification_webhook
-		privatekey.NewResource,             // coolify_private_key
-		project.NewResource,                // coolify_project
-		resourceaction.NewResource,         // coolify_resource_action
-		resourcetag.NewResource,            // coolify_resource_tag
-		s3storage.NewResource,              // coolify_s3_storage
-		s3storagevalidate.NewResource,      // coolify_s3_storage_validate
-		scheduledtask.NewResource,          // coolify_scheduled_task
-		server.NewResource,                 // coolify_server
-		servercftunnel.NewResource,         // coolify_server_cloudflare_tunnel
-		digitalocean.NewResource,           // coolify_server_digitalocean
-		serverdockercleanup.NewResource,    // coolify_server_docker_cleanup
-		serverregistry.NewResource,         // coolify_server_docker_registry
-		hetzner.NewResource,                // coolify_server_hetzner
-		hostinger.NewResource,              // coolify_server_hostinger
-		serverimagescan.NewResource,        // coolify_server_image_scanning
-		serverlogdrain.NewResource,         // coolify_server_log_drain
-		serverproxy.NewResource,            // coolify_server_proxy
-		serversentinel.NewResource,         // coolify_server_sentinel
-		vultr.NewResource,                  // coolify_server_vultr
-		servervalidate.NewResource,         // coolify_server_validate
-		service.NewResource,                // coolify_service
-		serviceapplication.NewResource,     // coolify_service_application
-		sharedenv.NewResource,              // coolify_shared_environment_variable
-		storage.NewResource,                // coolify_storage
-		volumebackup.NewResource,           // coolify_storage_backup
-		tag.NewResource,                    // coolify_tag
-		teamsettings.NewResource,           // coolify_team_settings
+		apisettings.NewResource,                  // coolify_api_settings
+		applicationarchive.NewResource,           // coolify_application_archive
+		applicationarchive.NewDeployResource,     // coolify_application_archive_deploy
+		applicationdestination.NewResource,       // coolify_application_destination
+		applicationdestinationdeploy.NewResource, // coolify_application_destination_deploy
+		applicationexec.NewResource,              // coolify_application_exec
+		applicationpreview.NewResource,           // coolify_application_preview
+		applicationpreviewapproval.NewResource,   // coolify_application_preview_approval
+		backupexecution.NewResource,              // coolify_backup_execution
+		cloudinitscript.NewResource,              // coolify_cloud_init_script
+		cloudtoken.NewResource,                   // coolify_cloud_token
+		cloudtokenvalidate.NewResource,           // coolify_cloud_token_validate
+		backup.NewResource,                       // coolify_database_backup
+		deployment.NewResource,                   // coolify_deployment
+		destination.NewResource,                  // coolify_destination
+		environment.NewResource,                  // coolify_environment
+		environmentvariable.NewResource,          // coolify_environment_variable
+		envsbulk.NewResource,                     // coolify_envs_bulk
+		githubapp.NewResource,                    // coolify_github_app
+		gitlabapp.NewResource,                    // coolify_gitlab_app
+		instanceemail.NewResource,                // coolify_instance_email_settings
+		integrationtoken.NewResource,             // coolify_integration_token
+		secretmanagersource.NewResource,          // coolify_secret_manager_source
+		notificationdiscord.NewResource,          // coolify_notification_discord
+		notificationemail.NewResource,            // coolify_notification_email
+		notificationntfy.NewResource,             // coolify_notification_ntfy
+		notificationpushover.NewResource,         // coolify_notification_pushover
+		notificationslack.NewResource,            // coolify_notification_slack
+		notificationtelegram.NewResource,         // coolify_notification_telegram
+		notificationwebhook.NewResource,          // coolify_notification_webhook
+		privatekey.NewResource,                   // coolify_private_key
+		project.NewResource,                      // coolify_project
+		projectconfig.NewApplyResource,           // coolify_project_config_apply
+		projectconfig.NewLinkResource,            // coolify_project_config_link
+		projectconfig.NewPlanResource,            // coolify_project_config_plan
+		projectconfig.NewRevisionActionResource,  // coolify_project_config_revision_action
+		projectconfig.NewTemplateResource,        // coolify_project_config_template
+		projectconfig.NewTemplatePlanResource,    // coolify_project_config_template_plan
+		resourceaction.NewResource,               // coolify_resource_action
+		resourcetag.NewResource,                  // coolify_resource_tag
+		s3storage.NewResource,                    // coolify_s3_storage
+		s3storagevalidate.NewResource,            // coolify_s3_storage_validate
+		scheduledtask.NewResource,                // coolify_scheduled_task
+		server.NewResource,                       // coolify_server
+		servercftunnel.NewResource,               // coolify_server_cloudflare_tunnel
+		digitalocean.NewResource,                 // coolify_server_digitalocean
+		serverdockercleanup.NewResource,          // coolify_server_docker_cleanup
+		serverregistry.NewResource,               // coolify_server_docker_registry
+		serverexec.NewResource,                   // coolify_server_exec
+		hetzner.NewResource,                      // coolify_server_hetzner
+		hostinger.NewResource,                    // coolify_server_hostinger
+		serverimagescan.NewResource,              // coolify_server_image_scanning
+		serverlogdrain.NewResource,               // coolify_server_log_drain
+		serverproxy.NewResource,                  // coolify_server_proxy
+		serversentinel.NewResource,               // coolify_server_sentinel
+		vultr.NewResource,                        // coolify_server_vultr
+		servervalidate.NewResource,               // coolify_server_validate
+		service.NewResource,                      // coolify_service
+		serviceapplication.NewResource,           // coolify_service_application
+		sharedenv.NewResource,                    // coolify_shared_environment_variable
+		storage.NewResource,                      // coolify_storage
+		volumebackup.NewResource,                 // coolify_storage_backup
+		tag.NewResource,                          // coolify_tag
+		teamsettings.NewResource,                 // coolify_team_settings
 	}
 }
 
@@ -359,6 +385,8 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		application.NewDataSource,
 		application.NewListDataSource,
 		application.NewLogsDataSource,
+		applicationmetrics.NewDataSource,
+		applicationtraffic.NewDataSource,
 		backup.NewExecutionsDataSource,
 		cloudinitscript.NewDataSource,
 		cloudinitscript.NewListDataSource,
@@ -366,6 +394,7 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		cloudtoken.NewListDataSource,
 		database.NewDataSource,
 		database.NewListDataSource,
+		databasemetrics.NewDataSource,
 		deployment.NewDataSource,
 		destination.NewDataSource,
 		destination.NewListDataSource,
@@ -412,6 +441,9 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		privatekey.NewListDataSource,
 		project.NewDataSource,
 		project.NewListDataSource,
+		projectconfig.NewApplicationExportDataSource,
+		projectconfig.NewEnvironmentExportDataSource,
+		projectconfig.NewRevisionsDataSource,
 		resourcelist.NewDataSource,
 		s3storage.NewDataSource,
 		s3storage.NewListDataSource,
@@ -419,12 +451,15 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		scheduledtask.NewExecutionsDataSource,
 		scheduledtask.NewListDataSource,
 		server.NewDataSource,
+		servermetrics.NewDataSource,
 		server.NewDomainsDataSource,
 		server.NewListDataSource,
 		server.NewResourcesDataSource,
 		server.NewValidateDataSource,
 		serverregistry.NewDataSource,
 		service.NewDataSource,
+		serviceactivity.NewDataSource,
+		servicetraffic.NewDataSource,
 		serviceapplication.NewListDataSource,
 		service.NewListDataSource,
 		storage.NewDataSource,

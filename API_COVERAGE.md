@@ -11,9 +11,9 @@ It is a **route inventory** against Coolify source (`testdata/contracts/coolify-
 - **Resource and attribute docs:** [docs/](docs/) (also on the Terraform Registry)
 - **Field-level gaps** (numeric FKs, UI-only columns on an existing GET) live in `internal/spectest/contract_skips.go`, not in this route list.
 
-**Coverage**: 281 covered / 357 registry entries (78.7%)  
+**Coverage**: 312 covered / 388 registry entries (80.4%)  
 **Planned**: 0 | **Skipped**: 76  
-**Registry size**: 357 (contract routes + allowlisted extras)
+**Registry size**: 388 (contract routes + allowlisted extras)
 
 ## What Terraform does not wrap
 
@@ -292,6 +292,20 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `DELETE /applications/{uuid}` | v0.1.0 |
 | `PATCH /applications/{uuid}` | v0.1.0 |
 
+### `coolify_application_archive`
+
+| Route | Since |
+|-------|-------|
+| `POST /applications/archive` | v0.2.0 |
+| `POST /applications/archive/uploads` | v0.2.0 |
+| `POST /applications/archive/uploads/s3` | v0.2.0 |
+
+### `coolify_application_archive_deploy`
+
+| Route | Since |
+|-------|-------|
+| `POST /applications/{uuid}/archive` | v0.2.0 |
+
 ### `coolify_application_destination`
 
 | Route | Since |
@@ -299,6 +313,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `DELETE /applications/{uuid}/destinations/{destination_uuid}` | v0.1.15 |
 | `GET /applications/{uuid}/destinations` | v0.1.15 |
 | `POST /applications/{uuid}/destinations` | v0.1.15 |
+
+### `coolify_application_destination_deploy`
+
+| Route | Since |
+|-------|-------|
+| `POST /applications/{uuid}/destinations/{destination_uuid}/deploy` | v0.2.0 |
 
 ### `coolify_application_docker_image`
 
@@ -311,6 +331,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | Route | Since |
 |-------|-------|
 | `POST /applications/dockerfile` | v0.2.0 |
+
+### `coolify_application_exec`
+
+| Route | Since |
+|-------|-------|
+| `POST /applications/{uuid}/exec` | v0.2.0 |
 
 ### `coolify_application_gitea_app`
 
@@ -329,6 +355,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | Route | Since |
 |-------|-------|
 | `PATCH /applications/{uuid}/previews/{pull_request_id}` | v0.1.20 |
+
+### `coolify_application_preview_approval`
+
+| Route | Since |
+|-------|-------|
+| `POST /applications/{uuid}/previews/{pull_request_id}/approve` | v0.2.0 |
 
 ### `coolify_application_private_git`
 
@@ -379,6 +411,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | Route | Since |
 |-------|-------|
 | `POST /databases/dragonfly` | v0.1.0 |
+
+### `coolify_database_influxdb`
+
+| Route | Since |
+|-------|-------|
+| `POST /databases/influxdb` | v0.2.0 |
 
 ### `coolify_database_keydb`
 
@@ -556,6 +594,49 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `PATCH /projects/{uuid}` | v0.1.0 |
 | `POST /projects` | v0.1.0 |
 
+### `coolify_project_config_apply`
+
+| Route | Since |
+|-------|-------|
+| `POST /config/links/{uuid}/apply` | v0.2.0 |
+
+### `coolify_project_config_link`
+
+| Route | Since |
+|-------|-------|
+| `DELETE /config/links/{uuid}` | v0.2.0 |
+| `GET /config/links/{uuid}` | v0.2.0 |
+| `PATCH /config/links/{uuid}` | v0.2.0 |
+| `POST /config/links` | v0.2.0 |
+| `POST /config/links/{uuid}/resume` | v0.2.0 |
+| `POST /config/links/{uuid}/suspend` | v0.2.0 |
+
+### `coolify_project_config_plan`
+
+| Route | Since |
+|-------|-------|
+| `POST /environments/{uuid}/config/plan` | v0.2.0 |
+
+### `coolify_project_config_revision_action`
+
+| Route | Since |
+|-------|-------|
+| `POST /config/revisions/{uuid}/approve` | v0.2.0 |
+| `POST /config/revisions/{uuid}/release` | v0.2.0 |
+| `POST /config/revisions/{uuid}/retry` | v0.2.0 |
+
+### `coolify_project_config_template`
+
+| Route | Since |
+|-------|-------|
+| `POST /environments/{uuid}/config/template` | v0.2.0 |
+
+### `coolify_project_config_template_plan`
+
+| Route | Since |
+|-------|-------|
+| `POST /environments/{uuid}/config/template/plan` | v0.2.0 |
+
 ### `coolify_resource_action`
 
 | Route | Since |
@@ -648,6 +729,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `DELETE /servers/{uuid}/registries/{registry}` | v0.1.25 |
 | `GET /servers/{uuid}/registries` | v0.1.25 |
 | `POST /servers/{uuid}/registries` | v0.1.25 |
+
+### `coolify_server_exec`
+
+| Route | Since |
+|-------|-------|
+| `POST /servers/{uuid}/exec` | v0.2.0 |
 
 ### `coolify_server_hetzner`
 
@@ -793,11 +880,29 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /applications/{uuid}` | v0.1.0 |
 
+### `data.coolify_application_config_export`
+
+| Route | Since |
+|-------|-------|
+| `GET /applications/{uuid}/config/export` | v0.2.0 |
+
 ### `data.coolify_application_logs`
 
 | Route | Since |
 |-------|-------|
 | `GET /applications/{uuid}/logs` | v0.2.0 |
+
+### `data.coolify_application_metrics`
+
+| Route | Since |
+|-------|-------|
+| `GET /applications/{uuid}/metrics` | v0.2.0 |
+
+### `data.coolify_application_traffic`
+
+| Route | Since |
+|-------|-------|
+| `GET /applications/{uuid}/traffic` | v0.2.0 |
 
 ### `data.coolify_applications`
 
@@ -828,6 +933,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | Route | Since |
 |-------|-------|
 | `GET /databases/{uuid}` | v0.1.0 |
+
+### `data.coolify_database_metrics`
+
+| Route | Since |
+|-------|-------|
+| `GET /databases/{uuid}/metrics` | v0.2.0 |
 
 ### `data.coolify_databases`
 
@@ -884,6 +995,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | Route | Since |
 |-------|-------|
 | `GET /projects/{uuid}/{environment_name_or_uuid}` | v0.2.0 |
+
+### `data.coolify_environment_config_export`
+
+| Route | Since |
+|-------|-------|
+| `GET /environments/{uuid}/config/export` | v0.2.0 |
 
 ### `data.coolify_environment_variables`
 
@@ -1025,6 +1142,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /projects/{uuid}` | v0.1.0 |
 
+### `data.coolify_project_config_revisions`
+
+| Route | Since |
+|-------|-------|
+| `GET /config/links/{uuid}/revisions` | v0.2.0 |
+
 ### `data.coolify_projects`
 
 | Route | Since |
@@ -1076,6 +1199,12 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /servers/{uuid}/domains` | v0.1.0 |
 
+### `data.coolify_server_metrics`
+
+| Route | Since |
+|-------|-------|
+| `GET /servers/{uuid}/metrics` | v0.2.0 |
+
 ### `data.coolify_server_resources`
 
 | Route | Since |
@@ -1100,11 +1229,23 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /services/{uuid}` | v0.1.0 |
 
+### `data.coolify_service_activity`
+
+| Route | Since |
+|-------|-------|
+| `GET /services/{uuid}/activities/{activity_id}` | v0.2.0 |
+
 ### `data.coolify_service_applications`
 
 | Route | Since |
 |-------|-------|
 | `GET /services/{uuid}/applications` | v0.1.28 |
+
+### `data.coolify_service_traffic`
+
+| Route | Since |
+|-------|-------|
+| `GET /services/{uuid}/traffic` | v0.2.0 |
 
 ### `data.coolify_services`
 
@@ -1200,6 +1341,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `DELETE /applications/{uuid}/tags/{tag_uuid}` | covered | `coolify_tag + coolify_resource_tag` |
 | `DELETE /cloud-init-scripts/{uuid}` | covered | `coolify_cloud_init_script` |
 | `DELETE /cloud-tokens/{uuid}` | covered | `coolify_cloud_token` |
+| `DELETE /config/links/{uuid}` | covered | `coolify_project_config_link` |
 | `DELETE /databases/{uuid}` | covered | `coolify_*_database` |
 | `DELETE /databases/{uuid}/backups/{scheduled_backup_uuid}` | covered | `coolify_database_backup` |
 | `DELETE /databases/{uuid}/backups/{scheduled_backup_uuid}/executions/{execution_uuid}` | covered | `client.DeleteBackupExecution` |
@@ -1232,10 +1374,12 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `DELETE /{resource_type}/{uuid}/secret-manager` | covered | `coolify_secret_manager_source` |
 | `GET /applications` | covered | `data.coolify_applications` |
 | `GET /applications/{uuid}` | covered | `data.coolify_application` |
+| `GET /applications/{uuid}/config/export` | covered | `data.coolify_application_config_export` |
 | `GET /applications/{uuid}/destinations` | covered | `coolify_application_destination` |
 | `GET /applications/{uuid}/dns` | skipped | `operator` |
 | `GET /applications/{uuid}/envs` | covered | `data.coolify_environment_variables` |
 | `GET /applications/{uuid}/logs` | covered | `data.coolify_application_logs` |
+| `GET /applications/{uuid}/metrics` | covered | `data.coolify_application_metrics` |
 | `GET /applications/{uuid}/previews` | skipped | `operator` |
 | `GET /applications/{uuid}/previews/{pull_request_id}` | skipped | `operator` |
 | `GET /applications/{uuid}/previews/{pull_request_id}/logs` | skipped | `logs` |
@@ -1247,12 +1391,15 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /applications/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /applications/{uuid}/storages` | covered | `data.coolify_storages` |
 | `GET /applications/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
+| `GET /applications/{uuid}/traffic` | covered | `data.coolify_application_traffic` |
 | `GET /applications/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
 | `GET /audit-events` | skipped | `operator` |
 | `GET /cloud-init-scripts` | covered | `coolify_cloud_init_scripts` |
 | `GET /cloud-init-scripts/{uuid}` | covered | `coolify_cloud_init_script` |
 | `GET /cloud-tokens` | covered | `data.coolify_cloud_tokens` |
 | `GET /cloud-tokens/{uuid}` | covered | `data.coolify_cloud_token` |
+| `GET /config/links/{uuid}` | covered | `coolify_project_config_link` |
+| `GET /config/links/{uuid}/revisions` | covered | `data.coolify_project_config_revisions` |
 | `GET /databases` | covered | `data.coolify_databases` |
 | `GET /databases/{uuid}` | covered | `data.coolify_database` |
 | `GET /databases/{uuid}/backups` | covered | `coolify_database_backup` |
@@ -1260,6 +1407,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /databases/{uuid}/envs` | covered | `data.coolify_environment_variables` |
 | `GET /databases/{uuid}/imports/{activity_id}` | skipped | `database-import` |
 | `GET /databases/{uuid}/logs` | skipped | `logs` |
+| `GET /databases/{uuid}/metrics` | covered | `data.coolify_database_metrics` |
 | `GET /databases/{uuid}/restart` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/stop` | covered | `coolify_resource_action` |
@@ -1279,6 +1427,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /disable` | covered | `client.DisableAPI` |
 | `GET /dns/zones` | skipped | `operator` |
 | `GET /enable` | covered | `client.EnableAPI` |
+| `GET /environments/{uuid}/config/export` | covered | `data.coolify_environment_config_export` |
 | `GET /gitea-apps` | covered | `data.coolify_gitea_apps` |
 | `GET /github-apps` | covered | `data.coolify_github_apps` |
 | `GET /github-apps/{github_app_id}/repositories` | covered | `data.coolify_github_app_repositories` |
@@ -1328,6 +1477,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /servers/{uuid}/export` | skipped | `control-plane` |
 | `GET /servers/{uuid}/image-scanning` | covered | `coolify_server_image_scanning` |
 | `GET /servers/{uuid}/log-drains` | covered | `coolify_server_log_drain` |
+| `GET /servers/{uuid}/metrics` | covered | `data.coolify_server_metrics` |
 | `GET /servers/{uuid}/proxy` | covered | `coolify_server_proxy` |
 | `GET /servers/{uuid}/registries` | covered | `coolify_server_docker_registry` |
 | `GET /servers/{uuid}/resources` | covered | `data.coolify_server_resources` |
@@ -1336,6 +1486,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /servers/{uuid}/validate` | covered | `data.coolify_server_validation` |
 | `GET /services` | covered | `data.coolify_services` |
 | `GET /services/{uuid}` | covered | `data.coolify_service` |
+| `GET /services/{uuid}/activities/{activity_id}` | covered | `data.coolify_service_activity` |
 | `GET /services/{uuid}/applications` | covered | `data.coolify_service_applications` |
 | `GET /services/{uuid}/applications/{app_uuid}` | covered | `coolify_service_application` |
 | `GET /services/{uuid}/applications/{app_uuid}/logs` | skipped | `logs` |
@@ -1356,6 +1507,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /services/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /services/{uuid}/storages` | covered | `data.coolify_storages` |
 | `GET /services/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
+| `GET /services/{uuid}/traffic` | covered | `data.coolify_service_traffic` |
 | `GET /services/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
 | `GET /settings/email` | covered | `coolify_instance_email_settings` |
 | `GET /tags` | covered | `coolify_tag + coolify_resource_tag` |
@@ -1384,6 +1536,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `PATCH /applications/{uuid}/storages` | covered | `coolify_storage` |
 | `PATCH /cloud-init-scripts/{uuid}` | covered | `coolify_cloud_init_script` |
 | `PATCH /cloud-tokens/{uuid}` | covered | `coolify_cloud_token` |
+| `PATCH /config/links/{uuid}` | covered | `coolify_project_config_link` |
 | `PATCH /databases/{uuid}` | covered | `coolify_*_database` |
 | `PATCH /databases/{uuid}/backups/{scheduled_backup_uuid}` | covered | `coolify_database_backup` |
 | `PATCH /databases/{uuid}/envs` | covered | `coolify_environment_variable` |
@@ -1426,6 +1579,9 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `PATCH /team` | covered | `coolify_team_settings` |
 | `PATCH /team/envs/{env_id}` | covered | `coolify_shared_environment_variable` |
 | `PATCH /{resource_type}/{uuid}/secret-manager` | covered | `coolify_secret_manager_source` |
+| `POST /applications/archive` | covered | `coolify_application_archive` |
+| `POST /applications/archive/uploads` | covered | `coolify_application_archive` |
+| `POST /applications/archive/uploads/s3` | covered | `coolify_application_archive` |
 | `POST /applications/dockercompose` | skipped | `deprecated` |
 | `POST /applications/dockerfile` | covered | `coolify_application_dockerfile` |
 | `POST /applications/dockerimage` | covered | `coolify_application_docker_image` |
@@ -1433,14 +1589,18 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `POST /applications/private-gitea-app` | covered | `coolify_application_gitea_app` |
 | `POST /applications/private-github-app` | covered | `coolify_application_github_app` |
 | `POST /applications/public` | covered | `coolify_application` |
+| `POST /applications/{uuid}/archive` | covered | `coolify_application_archive_deploy` |
 | `POST /applications/{uuid}/clone` | skipped | `clone-move` |
 | `POST /applications/{uuid}/destinations` | covered | `coolify_application_destination` |
+| `POST /applications/{uuid}/destinations/{destination_uuid}/deploy` | covered | `coolify_application_destination_deploy` |
 | `POST /applications/{uuid}/dns` | skipped | `operator` |
 | `POST /applications/{uuid}/dns/replace` | skipped | `operator` |
 | `POST /applications/{uuid}/envs` | covered | `coolify_environment_variable` |
+| `POST /applications/{uuid}/exec` | covered | `coolify_application_exec` |
 | `POST /applications/{uuid}/migrate` | skipped | `clone-move` |
 | `POST /applications/{uuid}/move` | skipped | `clone-move` |
 | `POST /applications/{uuid}/previews` | skipped | `operator` |
+| `POST /applications/{uuid}/previews/{pull_request_id}/approve` | covered | `coolify_application_preview_approval` |
 | `POST /applications/{uuid}/restart` | covered | `coolify_resource_action` |
 | `POST /applications/{uuid}/rollback` | skipped | `rollback` |
 | `POST /applications/{uuid}/scheduled-tasks` | covered | `coolify_scheduled_task` |
@@ -1453,8 +1613,16 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `POST /cloud-init-scripts` | covered | `coolify_cloud_init_script` |
 | `POST /cloud-tokens` | covered | `coolify_cloud_token` |
 | `POST /cloud-tokens/{uuid}/validate` | covered | `client.ValidateCloudToken` |
+| `POST /config/links` | covered | `coolify_project_config_link` |
+| `POST /config/links/{uuid}/apply` | covered | `coolify_project_config_apply` |
+| `POST /config/links/{uuid}/resume` | covered | `coolify_project_config_link` |
+| `POST /config/links/{uuid}/suspend` | covered | `coolify_project_config_link` |
+| `POST /config/revisions/{uuid}/approve` | covered | `coolify_project_config_revision_action` |
+| `POST /config/revisions/{uuid}/release` | covered | `coolify_project_config_revision_action` |
+| `POST /config/revisions/{uuid}/retry` | covered | `coolify_project_config_revision_action` |
 | `POST /databases/clickhouse` | covered | `coolify_database_clickhouse` |
 | `POST /databases/dragonfly` | covered | `coolify_database_dragonfly` |
+| `POST /databases/influxdb` | covered | `coolify_database_influxdb` |
 | `POST /databases/keydb` | covered | `coolify_database_keydb` |
 | `POST /databases/mariadb` | covered | `coolify_database_mariadb` |
 | `POST /databases/mongodb` | covered | `coolify_database_mongodb` |
@@ -1479,6 +1647,9 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `POST /deployments/{uuid}/cancel` | covered | `client.CancelDeployment` |
 | `POST /disable` | covered | `coolify_api_settings` |
 | `POST /enable` | covered | `coolify_api_settings` |
+| `POST /environments/{uuid}/config/plan` | covered | `coolify_project_config_plan` |
+| `POST /environments/{uuid}/config/template` | covered | `coolify_project_config_template` |
+| `POST /environments/{uuid}/config/template/plan` | covered | `coolify_project_config_template_plan` |
 | `POST /feedback` | skipped | `not-infra` |
 | `POST /github-apps` | covered | `coolify_github_app` |
 | `POST /gitlab-apps` | covered | `coolify_gitlab_app` |
@@ -1506,6 +1677,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `POST /servers/{uuid}/cloudflare-tunnel/enable` | skipped | `enable-disable` |
 | `POST /servers/{uuid}/docker-cleanup/run` | skipped | `control-plane` |
 | `POST /servers/{uuid}/envs` | covered | `coolify_shared_environment_variable` |
+| `POST /servers/{uuid}/exec` | covered | `coolify_server_exec` |
 | `POST /servers/{uuid}/export/mailbox` | skipped | `control-plane` |
 | `POST /servers/{uuid}/host-key/reset` | covered | `coolify_server` |
 | `POST /servers/{uuid}/migrate` | skipped | `clone-move` |

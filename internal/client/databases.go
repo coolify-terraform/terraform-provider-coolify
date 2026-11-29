@@ -36,6 +36,11 @@ type Database struct {
 	MongoInitdbDatabase     string `json:"mongo_initdb_database,omitempty"`
 	ClickhouseAdminUser     string `json:"clickhouse_admin_user,omitempty"`
 	ClickhouseAdminPassword string `json:"clickhouse_admin_password,omitempty"`
+	InfluxdbAdminUser       string `json:"influxdb_admin_user,omitempty"`
+	InfluxdbAdminPassword   string `json:"influxdb_admin_password,omitempty"`
+	InfluxdbAdminToken      string `json:"influxdb_admin_token,omitempty"`
+	InfluxdbOrg             string `json:"influxdb_org,omitempty"`
+	InfluxdbBucket          string `json:"influxdb_bucket,omitempty"`
 	// Resource limits (shared across all DB types)
 	LimitsMemory            string `json:"limits_memory,omitempty"`
 	LimitsMemorySwap        string `json:"limits_memory_swap,omitempty"`
@@ -150,6 +155,16 @@ type CreateClickhouseInput struct {
 	ClickhouseAdminPassword string `json:"clickhouse_admin_password,omitempty"`
 }
 
+// CreateInfluxdbInput is POST /databases/influxdb. Requires Coolify >= v4.8.0.
+type CreateInfluxdbInput struct {
+	CreateDatabaseBaseInput
+	InfluxdbAdminUser     string `json:"influxdb_admin_user,omitempty"`
+	InfluxdbAdminPassword string `json:"influxdb_admin_password,omitempty"`
+	InfluxdbAdminToken    string `json:"influxdb_admin_token,omitempty"`
+	InfluxdbOrg           string `json:"influxdb_org,omitempty"`
+	InfluxdbBucket        string `json:"influxdb_bucket,omitempty"`
+}
+
 type CreateKeydbInput struct {
 	CreateDatabaseBaseInput
 	KeydbPassword string `json:"keydb_password,omitempty"`
@@ -190,6 +205,11 @@ type UpdateDatabaseInput struct {
 	MongoInitdbDatabase     *string `json:"mongo_initdb_database,omitempty"`
 	ClickhouseAdminUser     *string `json:"clickhouse_admin_user,omitempty"`
 	ClickhouseAdminPassword *string `json:"clickhouse_admin_password,omitempty"`
+	InfluxdbAdminUser       *string `json:"influxdb_admin_user,omitempty"`
+	InfluxdbAdminPassword   *string `json:"influxdb_admin_password,omitempty"`
+	InfluxdbAdminToken      *string `json:"influxdb_admin_token,omitempty"`
+	InfluxdbOrg             *string `json:"influxdb_org,omitempty"`
+	InfluxdbBucket          *string `json:"influxdb_bucket,omitempty"`
 	// Resource limits
 	LimitsMemory            *string `json:"limits_memory,omitempty"`
 	LimitsMemorySwap        *string `json:"limits_memory_swap,omitempty"`
@@ -253,6 +273,11 @@ func (c *Client) GetDatabase(ctx context.Context, uuid string) (*Database, error
 // mariadb, redis, mongodb, clickhouse, keydb, dragonfly, sqlite). The input struct
 // is type-specific but serialized as JSON.
 func (c *Client) CreateDatabase(ctx context.Context, dbType string, input any) (*Database, error) {
+	if dbType == "influxdb" {
+		if err := c.requireCoolify48("InfluxDB"); err != nil {
+			return nil, err
+		}
+	}
 	var d Database
 	path := "/api/v1/databases/" + url.PathEscape(dbType)
 	if err := c.doWithStatus(ctx, http.MethodPost, path, input, &d, http.StatusCreated); err != nil {
@@ -303,6 +328,9 @@ func SanitizeDatabaseUpdate(input *UpdateDatabaseInput) {
 }
 
 func (c *Client) UpdateDatabase(ctx context.Context, uuid string, input UpdateDatabaseInput) (*Database, error) {
+	if err := c.rejectInfluxUpdate(&input); err != nil {
+		return nil, err
+	}
 	SanitizeDatabaseUpdate(&input)
 	var d Database
 	if err := c.do(ctx, http.MethodPatch, fmt.Sprintf("/api/v1/databases/%s", url.PathEscape(uuid)), input, &d); err != nil {
@@ -310,6 +338,16 @@ func (c *Client) UpdateDatabase(ctx context.Context, uuid string, input UpdateDa
 	}
 	return &d, nil
 }
+func (c *Client) rejectInfluxUpdate(input *UpdateDatabaseInput) error {
+	if input == nil || c.SupportsCoolify48() {
+		return nil
+	}
+	if input.InfluxdbAdminUser == nil && input.InfluxdbAdminPassword == nil && input.InfluxdbAdminToken == nil && input.InfluxdbOrg == nil && input.InfluxdbBucket == nil {
+		return nil
+	}
+	return c.requireCoolify48("InfluxDB fields")
+}
+
 func (c *Client) DeleteDatabase(ctx context.Context, uuid string) error {
 	return c.DeleteDatabaseWithOptions(ctx, uuid, DeleteBackupsOptions{})
 }
