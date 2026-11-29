@@ -334,6 +334,45 @@ func composeServicesList(ctx context.Context, values []string) types.List {
 	return list
 }
 
+// applyComposeServices keeps the configured order when GET returns the same
+// names. Coolify stores a JSON array, so a later read can reorder it.
+func applyComposeServices(ctx context.Context, api []string, dst *types.List) {
+	if dst == nil {
+		return
+	}
+	if api == nil {
+		if dst.IsUnknown() {
+			*dst = types.ListNull(types.StringType)
+		}
+		return
+	}
+	if dst.IsNull() || dst.IsUnknown() || !sameComposeServiceSet(ctx, *dst, api) {
+		*dst = composeServicesList(ctx, api)
+	}
+}
+
+func sameComposeServiceSet(ctx context.Context, configured types.List, api []string) bool {
+	var names []string
+	if diags := configured.ElementsAs(ctx, &names, false); diags.HasError() {
+		return false
+	}
+	if len(names) != len(api) {
+		return false
+	}
+	counts := make(map[string]int, len(api))
+	for _, name := range api {
+		counts[name]++
+	}
+	for _, name := range names {
+		n := counts[name]
+		if n == 0 {
+			return false
+		}
+		counts[name] = n - 1
+	}
+	return true
+}
+
 func parentTypeAndUUID(m *environmentVariableResourceModel) (string, string, bool) {
 	if !m.ApplicationUUID.IsNull() && !m.ApplicationUUID.IsUnknown() {
 		return "applications", m.ApplicationUUID.ValueString(), true
@@ -475,11 +514,7 @@ func flattenEnvToModel(ctx context.Context, parentType string, ev client.Environ
 	state.IsMultiline = types.BoolValue(ev.IsMultiline)
 	state.IsShownOnce = types.BoolValue(ev.IsShownOnce)
 	state.Comment = types.StringValue(ev.Comment)
-	if ev.ComposeServices != nil {
-		state.ComposeServices = composeServicesList(ctx, ev.ComposeServices)
-	} else if state.ComposeServices.IsUnknown() {
-		state.ComposeServices = types.ListNull(types.StringType)
-	}
+	applyComposeServices(ctx, ev.ComposeServices, &state.ComposeServices)
 	if state.CopyValueToPreview.IsUnknown() {
 		state.CopyValueToPreview = types.BoolNull()
 	}
