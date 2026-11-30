@@ -130,10 +130,7 @@ func (r *res) Create(ctx context.Context, req resource.CreateRequest, resp *reso
 		update.PublicPort = nil
 		update.PublicPortTimeout = nil
 		if _, err := r.client.UpdateDatabase(ctx, created.UUID, update); err != nil {
-			dbcommon.RecoverCreateAfterExtendedError(ctx, r.client, created.UUID, "SQLite database", err, resp, func(db *client.Database) {
-				flattenDatabase(db, &p)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &p)...)
-			})
+			dbcommon.RecoverCreateAfterExtendedError(created.UUID, "SQLite database", err, resp)
 			return
 		}
 	}

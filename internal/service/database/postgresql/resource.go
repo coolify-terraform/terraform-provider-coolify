@@ -140,10 +140,7 @@ func (r *postgresqlDatabaseResource) Create(ctx context.Context, req resource.Cr
 		flex.SetStrPtr(&update.PostgresInitdbArgs, plan.PostgresInitdbArgs)
 		flex.SetStrPtr(&update.PostgresHostAuthMethod, plan.PostgresHostAuthMethod)
 		if _, err := r.client.UpdateDatabase(ctx, created.UUID, update); err != nil {
-			dbcommon.RecoverCreateAfterExtendedError(ctx, r.client, created.UUID, "PostgreSQL database", err, resp, func(db *client.Database) {
-				flattenDatabase(db, &plan)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-			})
+			dbcommon.RecoverCreateAfterExtendedError(created.UUID, "PostgreSQL database", err, resp)
 			return
 		}
 	}

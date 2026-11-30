@@ -319,6 +319,54 @@ resource "coolify_database_postgresql" "test" {
 	})
 }
 
+func TestPostgresqlDatabaseResource_ExtendedPatchFailureKeepsDatabase(t *testing.T) {
+	t.Parallel()
+	srv, state := dbtest.NewMockServer("postgresql", "pg-limits-db", "postgres:16", map[string]interface{}{
+		"postgres_user":     "postgres",
+		"postgres_password": "secret123",
+		"postgres_db":       "limitsdb",
+	})
+	defer srv.Close()
+	state.FailPatch.Store(true)
+
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_database_postgresql" "test" {
+  project_uuid  = "aaaa0001-0001-4000-8000-000000000001"
+  server_uuid   = "bbbb0001-0001-4000-8000-000000000001"
+  limits_memory = "512M"
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_database_postgresql.test", "uuid", state.UUID),
+				resource.TestCheckResourceAttr("coolify_database_postgresql.test", "limits_memory", "512M"),
+				func(*terraform.State) error {
+					if state.Posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1", state.Posts.Load())
+					}
+					if state.Deleted {
+						return fmt.Errorf("database was deleted")
+					}
+					return nil
+				},
+			),
+		}, {
+			Config:             cfg,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: false,
+			Check: func(*terraform.State) error {
+				if state.Posts.Load() != 1 {
+					return fmt.Errorf("posts = %d, want 1 (a second create means the database was replaced)", state.Posts.Load())
+				}
+				return nil
+			},
+		}},
+	})
+}
+
 func TestPostgresqlDatabaseResource_CreateReadBackFailurePreservesState(t *testing.T) {
 	t.Parallel()
 	const pgUUID = "aaaa0009-0009-4000-8000-000000000009"

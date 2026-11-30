@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
 )
@@ -24,6 +25,9 @@ type MockState struct {
 	LastCreate      map[string]interface{}
 	LastPatch       map[string]interface{}
 	LastDeleteQuery string
+	// FailPatch makes the next database PATCH return HTTP 500.
+	FailPatch atomic.Bool
+	Posts     atomic.Int32
 }
 
 // databaseUpdateAllowed is Coolify DatabasesController::update_by_uuid
@@ -203,6 +207,7 @@ func NewMockServerVersion(dbType, name, image string, extraFields map[string]int
 			if !ok {
 				return
 			}
+			state.Posts.Add(1)
 			state.LastCreate = body
 			state.applyPatch(body)
 			writeJSON(w, http.StatusCreated, map[string]string{"uuid": state.UUID})
@@ -215,6 +220,10 @@ func NewMockServerVersion(dbType, name, image string, extraFields map[string]int
 			writeJSON(w, http.StatusOK, state.buildResponse())
 
 		case r.Method == http.MethodPatch && r.URL.Path == dbPath:
+			if state.FailPatch.Load() {
+				http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+				return
+			}
 			state.handlePatch(w, r)
 
 		case r.Method == http.MethodDelete && r.URL.Path == dbPath:
