@@ -130,11 +130,61 @@ func (r *linkRes) Create(ctx context.Context, req resource.CreateRequest, resp *
 		resp.Diagnostics.AddError("Error creating project config link", err.Error())
 		return
 	}
-	if err := r.syncSuspended(ctx, created.UUID, false, plan.Suspended); err != nil {
-		resp.Diagnostics.AddError("Error suspending project config link", err.Error())
+	// Save the UUID before suspend or read-back. A later error must leave
+	// the link in state so the next apply does not create a second one.
+	plan.UUID = types.StringValue(created.UUID)
+	nullUnknownLink(&plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.readInto(ctx, created.UUID, &plan, &resp.State, &resp.Diagnostics)
+	if err := r.syncSuspended(ctx, created.UUID, false, plan.Suspended); err != nil {
+		resp.Diagnostics.AddError(
+			"Error suspending project config link",
+			fmt.Sprintf("Coolify created project config link %s, but suspend failed: %s. %s", created.UUID, err, flex.CreateReadBackTaintedReplace),
+		)
+		return
+	}
+	got, err := r.client.GetProjectConfigLink(ctx, created.UUID)
+	if err != nil {
+		if client.IsNotFound(err) {
+			flex.AddCreateReadBackNotFoundError(resp, "project config link", created.UUID)
+			return
+		}
+		flex.AddCreateReadBackError(resp, "project config link", created.UUID, err)
+		return
+	}
+	flattenLink(ctx, got, &plan, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+func nullUnknownLink(plan *linkModel) {
+	nullString := func(v *types.String) {
+		if v.IsUnknown() {
+			*v = types.StringNull()
+		}
+	}
+	nullString(&plan.Repository)
+	nullString(&plan.Branch)
+	nullString(&plan.FilePath)
+	nullString(&plan.SourceType)
+	nullString(&plan.SourceUUID)
+	nullString(&plan.ServerUUID)
+	nullString(&plan.DestinationUUID)
+	nullString(&plan.EnvironmentUUID)
+	nullString(&plan.SuspendedAt)
+	nullString(&plan.LastAppliedRevisionUUID)
+	nullString(&plan.CreatedAt)
+	nullString(&plan.WebhookSecret)
+	if plan.AutoApply.IsUnknown() {
+		plan.AutoApply = types.BoolNull()
+	}
+	if plan.Suspended.IsUnknown() {
+		plan.Suspended = types.BoolNull()
+	}
+	if plan.WebhookURLs.IsUnknown() {
+		plan.WebhookURLs = types.MapNull(types.StringType)
+	}
 }
 
 func linkCreateInput(plan linkModel) client.CreateProjectConfigLinkInput {

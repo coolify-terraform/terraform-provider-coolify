@@ -7,10 +7,12 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func TestProjectConfigLinkResource_APIMode(t *testing.T) {
@@ -77,6 +79,64 @@ resource "coolify_project_config_link" "test" {
 }
 `,
 			Check: resource.TestCheckResourceAttr("coolify_project_config_link.test", "auto_apply", "true"),
+		}},
+	})
+}
+
+func TestProjectConfigLinkResource_CreateReadBackSavesState(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failRead atomic.Bool
+	failRead.Store(true)
+	const id = "11111111-1111-4111-8111-111111111111"
+	body := `{"uuid":"` + id + `","mode":"api","project":"demo","environment":"production","auto_apply":false,"created_at":"t"}`
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/config/links", func(w http.ResponseWriter, _ *http.Request) {
+		posts.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = io.WriteString(w, body)
+	})
+	mux.HandleFunc("GET /api/v1/config/links/{uuid}", func(w http.ResponseWriter, _ *http.Request) {
+		if failRead.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, body)
+	})
+	mux.HandleFunc("DELETE /api/v1/config/links/{uuid}", func(w http.ResponseWriter, _ *http.Request) {
+		deletes.Add(1)
+		_, _ = io.WriteString(w, `{"message":"Disconnected."}`)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.8.0-rc.1"))
+	defer srv.Close()
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_project_config_link" "test" {
+  project     = "demo"
+  environment = "production"
+  mode        = "api"
+  auto_apply  = false
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config:      cfg,
+			ExpectError: regexp.MustCompile(`(?s)project config link created but refresh failed.*Could not read project config link.*partial Terraform state was saved`),
+		}, {
+			PreConfig: func() { failRead.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_project_config_link.test", "uuid", id),
+				func(*terraform.State) error {
+					if posts.Load() != 2 {
+						return fmt.Errorf("posts = %d, want 2", posts.Load())
+					}
+					if deletes.Load() != 1 {
+						return fmt.Errorf("deletes = %d, want 1 (state was not saved if this is 0)", deletes.Load())
+					}
+					return nil
+				},
+			),
 		}},
 	})
 }
