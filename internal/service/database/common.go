@@ -462,14 +462,15 @@ func NormalizeExtendedCreateUnknowns(f DatabaseExtendedPtrs) {
 	}
 }
 
-// RecoverCreateAfterExtendedError GETs the database after a failed post-create
-// PATCH, writes flattened state, then records the PATCH error. That keeps a
-// valid state object so Terraform does not taint a database that already exists.
-func RecoverCreateAfterExtendedError(ctx context.Context, c *client.Client, uuid, label string, patchErr error, resp *resource.CreateResponse, flattenAndSet func(*client.Database)) {
-	if db, err := c.GetDatabase(ctx, uuid); err == nil {
-		flattenAndSet(db)
-	}
-	resp.Diagnostics.AddError("Error setting "+label+" extended fields", fmt.Sprintf("%s %s: %s", label, uuid, patchErr))
+// RecoverCreateAfterExtendedError warns when the post-create settings PATCH
+// fails. State is already saved. An error after that taints the database and
+// the next apply replaces it. Refresh copies the API values, and the next
+// plan sends the settings.
+func RecoverCreateAfterExtendedError(uuid, label string, patchErr error, resp *resource.CreateResponse) {
+	resp.Diagnostics.AddWarning(
+		"Database settings were not updated",
+		fmt.Sprintf("Coolify created %s %s, but the follow-up settings update failed: %s. Terraform kept the database. The next refresh reads the API values, and the next plan sends those settings.", label, uuid, patchErr),
+	)
 }
 
 // AddCreateReadBackError is a thin wrapper around flex.AddCreateReadBackError

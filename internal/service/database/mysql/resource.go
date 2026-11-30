@@ -108,10 +108,7 @@ func (r *mysqlDatabaseResource) Create(ctx context.Context, req resource.CreateR
 		dbcommon.SetUpdateExtended(&update, ext)
 		flex.SetStrPtr(&update.MysqlConf, plan.MysqlConf)
 		if _, err := r.client.UpdateDatabase(ctx, created.UUID, update); err != nil {
-			dbcommon.RecoverCreateAfterExtendedError(ctx, r.client, created.UUID, "MySQL database", err, resp, func(db *client.Database) {
-				flattenDatabase(db, &plan)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-			})
+			dbcommon.RecoverCreateAfterExtendedError(created.UUID, "MySQL database", err, resp)
 			return
 		}
 	}

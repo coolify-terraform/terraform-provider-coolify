@@ -113,10 +113,7 @@ func (r *res) Create(ctx context.Context, req resource.CreateRequest, resp *reso
 		update := client.UpdateDatabaseInput{}
 		dbcommon.SetUpdateExtended(&update, ext)
 		if _, err := r.client.UpdateDatabase(ctx, c.UUID, update); err != nil {
-			dbcommon.RecoverCreateAfterExtendedError(ctx, r.client, c.UUID, "InfluxDB database", err, resp, func(db *client.Database) {
-				flattenDatabase(db, &p)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &p)...)
-			})
+			dbcommon.RecoverCreateAfterExtendedError(c.UUID, "InfluxDB database", err, resp)
 			return
 		}
 	}

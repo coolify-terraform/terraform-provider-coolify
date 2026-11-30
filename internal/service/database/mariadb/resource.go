@@ -100,10 +100,7 @@ func (r *res) Create(ctx context.Context, req resource.CreateRequest, resp *reso
 		dbcommon.SetUpdateExtended(&update, ext)
 		flex.SetStrPtr(&update.MariadbConf, p.MariadbConf)
 		if _, err := r.client.UpdateDatabase(ctx, c.UUID, update); err != nil {
-			dbcommon.RecoverCreateAfterExtendedError(ctx, r.client, c.UUID, "MariaDB database", err, resp, func(db *client.Database) {
-				flattenDatabase(db, &p)
-				resp.Diagnostics.Append(resp.State.Set(ctx, &p)...)
-			})
+			dbcommon.RecoverCreateAfterExtendedError(c.UUID, "MariaDB database", err, resp)
 			return
 		}
 	}
