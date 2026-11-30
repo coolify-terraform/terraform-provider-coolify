@@ -163,8 +163,13 @@ func (r *giteaAppApplicationResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	postCreatePatchExtendedFields(ctx, r.client, created.UUID, plan.common(), resp)
-	if resp.Diagnostics.HasError() {
+	if err := postCreatePatchExtendedFields(ctx, r.client, created.UUID, plan.common()); err != nil {
+		resp.Diagnostics.AddWarning(
+			"Application extended fields were not updated",
+			fmt.Sprintf("Coolify created application %s, but the post-create update failed: %s. Terraform kept the application. The next plan updates those fields in place.", created.UUID, err),
+		)
+		normalizeUnwrittenAppFields(plan.common())
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
 

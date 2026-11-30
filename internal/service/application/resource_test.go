@@ -1604,6 +1604,108 @@ func TestApplicationResource_CreateReadBackFailurePreservesState(t *testing.T) {
 	})
 }
 
+func TestApplicationResource_PostCreatePatchFailureKeepsApplication(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failPatch, deleted atomic.Bool
+	failPatch.Store(true)
+	const id = "patch-fail-app-uuid"
+	mu := sync.Mutex{}
+	memory := "0"
+	app := client.Application{
+		UUID:            id,
+		Name:            "patch-fail",
+		GitRepository:   "https://github.com/example/repo",
+		GitBranch:       "main",
+		BuildPack:       "nixpacks",
+		PortsExposes:    "3000",
+		ProjectUUID:     "aaaa0002-0002-4000-8000-000000000002",
+		ServerUUID:      "bbbb0002-0002-4000-8000-000000000002",
+		EnvironmentName: "production",
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/applications/public", func(w http.ResponseWriter, r *http.Request) {
+		posts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{"uuid": id})
+	})
+	mux.HandleFunc("PATCH /api/v1/applications/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if failPatch.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		mu.Lock()
+		memory = "512m"
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"uuid": id})
+	})
+	mux.HandleFunc("GET /api/v1/applications/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if deleted.Load() {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		mu.Lock()
+		app.LimitsMemory = memory
+		got := app
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(got)
+	})
+	mux.HandleFunc("DELETE /api/v1/applications/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		deletes.Add(1)
+		deleted.Store(true)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.8.0-rc.1"))
+	defer srv.Close()
+	cfg := testApplicationResourceConfig(srv.URL, `
+		name           = "patch-fail"
+		project_uuid   = "aaaa0002-0002-4000-8000-000000000002"
+		server_uuid    = "bbbb0002-0002-4000-8000-000000000002"
+		git_repository = "https://github.com/example/repo"
+		build_pack     = "nixpacks"
+		ports_exposes  = "3000"
+		limits_memory  = "512m"
+	`)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config:             cfg,
+			ExpectNonEmptyPlan: true,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_application.test", "uuid", id),
+				resource.TestCheckResourceAttr("coolify_application.test", "limits_memory", "512m"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}, {
+			PreConfig: func() { failPatch.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_application.test", "limits_memory", "512m"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1 (a second create means the application was replaced)", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}},
+	})
+}
+
 // ---------------------------------------------------------------------------
 // TestApplicationResource_RedeployOnUpdate
 // ---------------------------------------------------------------------------

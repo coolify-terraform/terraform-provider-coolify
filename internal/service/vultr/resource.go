@@ -269,7 +269,10 @@ func (r *vultrServerResource) Create(ctx context.Context, req resource.CreateReq
 	// Cloud create endpoints only accept provider-specific fields; shared
 	// settings/core fields need a follow-up PATCH when non-default.
 	if err := server.ApplyPostCreateCloudProviderSettings(ctx, r.client, created.UUID, plan.commonPtrs(), &resp.Diagnostics); err != nil {
-		resp.Diagnostics.AddError("Error setting Vultr server settings", err.Error())
+		resp.Diagnostics.AddWarning(
+			"Server settings were not updated",
+			fmt.Sprintf("Coolify created server %s, but the follow-up settings update failed: %s. Terraform kept the server. The next plan updates those settings in place.", created.UUID, err),
+		)
 		return
 	}
 

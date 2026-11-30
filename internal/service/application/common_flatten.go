@@ -11,7 +11,6 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/client"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/flex"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -820,9 +819,9 @@ func buildPostCreatePatch(f commonAppFields) client.UpdateApplicationInput {
 // extended fields not accepted by the Create POST (resource limits, health checks,
 // deployment commands, auth, custom docker options, etc.). Without this, those
 // fields cause "Provider produced inconsistent result after apply".
-func postCreatePatchExtendedFields(ctx context.Context, c *client.Client, uuid string, f commonAppFields, resp *resource.CreateResponse) {
+func postCreatePatchExtendedFields(ctx context.Context, c *client.Client, uuid string, f commonAppFields) error {
 	if !hasNonDefaultAppExtendedFields(f) {
-		return
+		return nil
 	}
 	input := buildPostCreatePatch(f)
 	// On Coolify below the settings gates the client strips version-gated write
@@ -831,50 +830,61 @@ func postCreatePatchExtendedFields(ctx context.Context, c *client.Client, uuid s
 	if !c.SupportsApplicationSettings() && input.HasOnlyApplicationSettings() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.2.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if c.SupportsApplicationSettings() && !c.SupportsApplicationSettingsV43() && input.HasOnlyApplicationSettingsV43() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.3.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if c.SupportsApplicationSettingsV43() && !c.SupportsApplicationSettingsV44() && input.HasOnlyApplicationSettingsV44() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.4 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if !c.SupportsCoolify45() && input.HasOnlyApplicationSettingsV45() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.5.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if c.SupportsCoolify45() && !c.SupportsCoolify46() && input.HasOnlyApplicationSettingsV46() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.6.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if c.SupportsCoolify46() && !c.SupportsCoolify47() && input.HasOnlyApplicationSettingsV47() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.7.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	if !c.SupportsCoolify48() && input.HasOnlyApplicationSettingsV48() {
 		tflog.Debug(ctx, "skipping post-create patch: only Coolify>=4.8.0 write fields, unsupported on this Coolify version",
 			map[string]interface{}{"uuid": uuid})
-		return
+		return nil
 	}
 	tflog.Debug(ctx, "patching extended fields after create", map[string]interface{}{"uuid": uuid})
 	if _, err := c.UpdateApplication(ctx, uuid, input); err != nil {
 		hint := annotateDockerComposeDomainsError(err)
-		converge := ""
-		if hint == "" {
-			// Re-apply alone does not help for docker_compose_domains empty-raw;
-			// that path uses annotateDockerComposeDomainsError instead.
-			converge = " Run terraform apply again to converge."
+		if hint != "" {
+			return fmt.Errorf("application %s was created, but the post-create update failed: %w.%s", uuid, err, hint)
 		}
-		resp.Diagnostics.AddError("Error setting application extended fields",
-			fmt.Sprintf("Application %s was created, but the post-create PATCH for extended fields failed: %s.%s%s",
-				uuid, err, converge, hint))
+		return fmt.Errorf("application %s was created, but the post-create update failed: %w", uuid, err)
+	}
+	return nil
+}
+
+// normalizeUnwrittenAppFields clears computed values that only a successful
+// read-back fills. Create must not leave them unknown when the post-create
+// update failed and read-back is skipped.
+func normalizeUnwrittenAppFields(f commonAppFields) {
+	flex.NormalizeUnknownBool(f.ContainerPresent)
+	flex.NormalizeUnknownBool(f.RestartLimitReached)
+	flex.NormalizeUnknownInt64(f.MaxRestartCount)
+	if f.DomainPortOverrides != nil && f.DomainPortOverrides.IsUnknown() {
+		*f.DomainPortOverrides = types.MapNull(types.Int64Type)
+	}
+	if f.NoindexDomains != nil && f.NoindexDomains.IsUnknown() {
+		*f.NoindexDomains = types.ListNull(types.StringType)
 	}
 }
 
