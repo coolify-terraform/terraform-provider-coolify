@@ -259,6 +259,91 @@ resource "coolify_environment" "test" {
 	})
 }
 
+func TestEnvironmentResource_DescriptionPatchFailureKeepsEnvironment(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failPatch atomic.Bool
+	failPatch.Store(true)
+	var mu sync.Mutex
+	description := ""
+	const projectUUID = "aaaa0001-0001-4000-8000-000000000001"
+	const envUUID = "eeee0001-0001-4000-8000-000000000001"
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/projects/{projectUUID}/environments", func(w http.ResponseWriter, r *http.Request) {
+		posts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "uuid": envUUID, "name": "staging"})
+	})
+	mux.HandleFunc("GET /api/v1/projects/{projectUUID}/{name}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		desc := description
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": 7, "uuid": envUUID, "name": "staging", "project_uuid": projectUUID, "description": desc,
+		})
+	})
+	mux.HandleFunc("PATCH /api/v1/projects/{projectUUID}/environments/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if failPatch.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		mu.Lock()
+		description = "Staging environment"
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": 7, "uuid": envUUID, "name": "staging", "description": "Staging environment",
+		})
+	})
+	mux.HandleFunc("DELETE /api/v1/projects/{projectUUID}/environments/{name}", func(w http.ResponseWriter, r *http.Request) {
+		deletes.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_environment" "test" {
+  project_uuid = "` + projectUUID + `"
+  name         = "staging"
+  description  = "Staging environment"
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_environment.test", "uuid", envUUID),
+				resource.TestCheckResourceAttr("coolify_environment.test", "description", "Staging environment"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}, {
+			Config:             cfg,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: false,
+			Check: func(*terraform.State) error {
+				if posts.Load() != 1 {
+					return fmt.Errorf("posts = %d, want 1 (a second create means the environment was replaced)", posts.Load())
+				}
+				if deletes.Load() != 0 {
+					return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+				}
+				return nil
+			},
+		}},
+	})
+}
+
 func TestEnvironmentResource_CreateReadBackFailurePreservesState(t *testing.T) {
 	t.Parallel()
 	store := newMockEnvironmentStore()
