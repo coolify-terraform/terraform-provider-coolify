@@ -388,8 +388,10 @@ func (r *gitHubAppResource) UpgradeState(_ context.Context) map[int64]resource.S
 					AppID:            old.AppID, InstallationID: old.InstallationID,
 					ClientID: old.ClientID, ClientSecret: old.ClientSecret,
 					WebhookSecret: old.WebhookSecret,
-					// Cannot convert raw PEM content to UUID; user must update config.
-					PrivateKeyUUID:                types.StringUnknown(),
+					// Upgraded state cannot contain unknown values. The raw PEM
+					// cannot become a private-key UUID, so this stays null
+					// until configuration supplies one.
+					PrivateKeyUUID:                types.StringNull(),
 					IsSystemWide:                  types.BoolValue(false),
 					Actions:                       types.StringNull(),
 					OrganizationSelfHostedRunners: types.StringNull(),
