@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.37](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.36...v0.1.37) (2026-11-30)
+
+
+### Features
+
+* add Coolify 4.8 preview routes and write fields ([#1116](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1116)) ([b3d5d2e](https://github.com/coolify-terraform/terraform-provider-coolify/commit/b3d5d2ebfd8f27c6696271010b014710123f74b8))
+* add coolify_notification_ntfy ([#1115](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1115)) ([0304862](https://github.com/coolify-terraform/terraform-provider-coolify/commit/030486210cab4ce78d526df9c1c5c05c6eb5a712))
+
+
+### Bug Fixes
+
+* do not replace an app or server when the post-create update fails ([#1123](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1123)) ([b650c8e](https://github.com/coolify-terraform/terraform-provider-coolify/commit/b650c8e6b2811bc8c6178b3301f879096fd0e6e4))
+* keep a database when the post-create settings update fails ([#1132](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1132)) ([8078e8a](https://github.com/coolify-terraform/terraform-provider-coolify/commit/8078e8af629d5e77408aec1005c09b16303a647d))
+* keep a project config link in state when read-back fails ([#1121](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1121)) ([4189002](https://github.com/coolify-terraform/terraform-provider-coolify/commit/4189002486a683662ef9abd81a5cc30c63802281))
+* keep a service when create does not finish the name or setting ([#1131](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1131)) ([28b04f3](https://github.com/coolify-terraform/terraform-provider-coolify/commit/28b04f3cf26510026e565afb9a9c5252d18d9e47))
+* keep a storage volume when the preview-suffix update fails ([#1122](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1122)) ([51e74d9](https://github.com/coolify-terraform/terraform-provider-coolify/commit/51e74d926b6d5b382f631ad4ca0a1aaeccf447d2))
+* keep an environment when the description update fails ([#1124](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1124)) ([e58b032](https://github.com/coolify-terraform/terraform-provider-coolify/commit/e58b032842f8897a61ae8bf259fccdeb4be4df76))
+* keep GitHub App state upgrade free of unknown values ([#1130](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1130)) ([40a113e](https://github.com/coolify-terraform/terraform-provider-coolify/commit/40a113e3d7c1b6c747d13bec84edfebebb86687f))
+* read Coolify 4.8 bare vulnerability and backup lists ([#1111](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1111)) ([a11d618](https://github.com/coolify-terraform/terraform-provider-coolify/commit/a11d61864e83430513649c713647fc78c3ff1d8e))
+* refresh storage backup schedules on Coolify 4.8 ([#1114](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1114)) ([831e3bb](https://github.com/coolify-terraform/terraform-provider-coolify/commit/831e3bbc86c3a28c3e8e7016905d96b216fcb035))
+* retry fields the failed post-create update did not save ([#1128](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1128)) ([bd2f42e](https://github.com/coolify-terraform/terraform-provider-coolify/commit/bd2f42ec3738902e39a389d6998174239e607889))
+
 ## [0.1.36](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.35...v0.1.36) (2026-11-28)
 
 
