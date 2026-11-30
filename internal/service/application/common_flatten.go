@@ -873,6 +873,31 @@ func postCreatePatchExtendedFields(ctx context.Context, c *client.Client, uuid s
 	return nil
 }
 
+// dropUnconfirmedExtendedFields clears values Read would otherwise keep when
+// GET is empty. It runs only after a failed post-create update, so the next
+// plan sends them. A successful update clears that mark.
+func dropUnconfirmedExtendedFields(ctx context.Context, private resourcePrivate, f commonAppFields) {
+	if !extendedPatchPending(ctx, private) {
+		return
+	}
+	nullString := func(v *types.String) {
+		if v != nil && !v.IsNull() && !v.IsUnknown() {
+			*v = types.StringNull()
+		}
+	}
+	nullString(f.ManualWebhookSecretBitbucket)
+	nullString(f.ManualWebhookSecretGitea)
+	nullString(f.ManualWebhookSecretGitHub)
+	nullString(f.ManualWebhookSecretGitLab)
+	nullString(f.TraefikCertificateResolver)
+	nullString(f.GitHTTPSPassword)
+	nullString(f.HTTPBasicAuthUsername)
+	nullString(f.HTTPBasicAuthPassword)
+	if f.NoindexDomains != nil && !f.NoindexDomains.IsNull() && !f.NoindexDomains.IsUnknown() {
+		*f.NoindexDomains = types.ListNull(types.StringType)
+	}
+}
+
 // normalizeUnwrittenAppFields clears computed values that only a successful
 // read-back fills. Create must not leave them unknown when the post-create
 // update failed and read-back is skipped.

@@ -155,7 +155,7 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 			// it and the next apply would delete it.
 			resp.Diagnostics.AddWarning(
 				"Environment description was not updated",
-				fmt.Sprintf("Coolify created environment %s/%s, but the description update failed: %s. Terraform kept the environment. The description is still only in Terraform state. Change it, or replace the environment, to send it again.", projectUUID, name, err),
+				fmt.Sprintf("Coolify created environment %s/%s, but the description update failed: %s. Terraform kept the environment. The next plan sends the description.", projectUUID, name, err),
 			)
 		} else if updated.Description != "" {
 			plan.Description = types.StringValue(updated.Description)
@@ -192,9 +192,12 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 	state.ID = types.Int64Value(env.ID)
 	state.UUID = environmentUUIDValue(env.UUID, state.UUID)
 	state.Name = types.StringValue(env.Name)
+	// description is a normal nullable string. An empty GET means Coolify
+	// does not have one, including after a failed create-time PATCH.
+	// Keeping a planned value here would make the next plan empty.
 	if env.Description != "" {
 		state.Description = types.StringValue(env.Description)
-	} else if state.Description.IsNull() || state.Description.IsUnknown() {
+	} else {
 		state.Description = types.StringValue("")
 	}
 

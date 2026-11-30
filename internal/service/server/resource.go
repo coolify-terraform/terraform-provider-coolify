@@ -282,6 +282,13 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 				"Server settings were not updated",
 				fmt.Sprintf("Coolify created server %s, but the follow-up settings update failed: %s. Terraform kept the server. The next plan updates those settings in place.", created.UUID, err),
 			)
+			NullUnknownServerCreateFields(plan.commonPtrs())
+			nullUnknownStringList(&plan.SSHHostKeyFingerprints)
+			nullUnknownStringList(&plan.SSHHostKeyPendingFingerprints)
+			flex.NormalizeUnknownString(&plan.SSHHostKey)
+			flex.NormalizeUnknownBool(&plan.RemoveSSHKey)
+			flex.NormalizeUnknownBool(&plan.RemoveResourcesFromServer)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 			return
 		}
 	}
@@ -433,6 +440,12 @@ func (r *serverResource) ImportState(ctx context.Context, req resource.ImportSta
 // hasNonDefaultSettings delegates to the shared HasNonDefaultSettings helper.
 func hasNonDefaultSettings(plan serverResourceModel) bool {
 	return HasNonDefaultSettings(plan.commonPtrs())
+}
+
+func nullUnknownStringList(v *types.List) {
+	if v != nil && v.IsUnknown() {
+		*v = types.ListNull(types.StringType)
+	}
 }
 
 func (m *serverResourceModel) commonPtrs() ServerCommonPtrs {
