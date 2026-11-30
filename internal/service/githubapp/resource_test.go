@@ -1283,12 +1283,13 @@ func TestGitHubAppResource_UpgradeStateV0(t *testing.T) {
 		t.Errorf("installation_id = %d, want 222", installationID.ValueInt64())
 	}
 
-	// private_key_uuid should be Unknown (can't convert raw PEM to UUID).
+	// private_key_uuid is null. A raw PEM cannot become a UUID, and
+	// Terraform rejects unknown values in upgraded state.
 	var pkUUID types.String
 	if diags := resp.State.GetAttribute(ctx, path.Root("private_key_uuid"), &pkUUID); diags.HasError() {
 		t.Fatalf("failed to get state attribute %q: %v", "private_key_uuid", diags)
 	}
-	if !pkUUID.IsUnknown() {
-		t.Errorf("private_key_uuid should be Unknown after migration, got %q", pkUUID.ValueString())
+	if !pkUUID.IsNull() {
+		t.Errorf("private_key_uuid = %#v, want null", pkUUID)
 	}
 }
