@@ -206,15 +206,23 @@ func (r *storageResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	if err := r.applyPreviewSuffixAfterCreate(ctx, parentType, parentUUID, createResp.UUID, plan); err != nil {
-		resp.Diagnostics.AddError(
-			"Error setting is_preview_suffix_enabled after create",
-			err.Error(),
+	patchErr := r.applyPreviewSuffixAfterCreate(ctx, parentType, parentUUID, createResp.UUID, plan)
+	if patchErr != nil {
+		// An error diagnostic would taint the volume, and the next apply
+		// would delete it. Leave the configured value in state so this
+		// apply matches the plan. The next plan reads Coolify's true and
+		// updates the flag in place.
+		resp.Diagnostics.AddWarning(
+			"Preview suffix was not updated",
+			fmt.Sprintf("Coolify created storage %s with is_preview_suffix_enabled true. The follow-up update failed: %s. Terraform kept the volume. The next plan updates the flag in place.", createResp.UUID, patchErr),
 		)
-		return
 	}
 
 	r.finalizeCreateState(ctx, parentType, parentUUID, createResp.UUID, &plan, resp)
+	if patchErr != nil {
+		plan.IsPreviewSuffixEnabled = types.BoolValue(false)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	}
 	tflog.Debug(ctx, "created resource", map[string]interface{}{"resource_type": "coolify_storage", "uuid": createResp.UUID})
 }
 
@@ -231,7 +239,7 @@ func (r *storageResource) applyPreviewSuffixAfterCreate(ctx context.Context, par
 		IsPreviewSuffixEnabled: &v,
 	}
 	if err := r.client.UpdateStorage(ctx, parentType, parentUUID, upd); err != nil {
-		return fmt.Errorf("storage %s was created, but updating is_preview_suffix_enabled failed: %w. Run terraform apply again to converge", uuid, err)
+		return fmt.Errorf("storage %s was created, but updating is_preview_suffix_enabled failed: %w", uuid, err)
 	}
 	return nil
 }

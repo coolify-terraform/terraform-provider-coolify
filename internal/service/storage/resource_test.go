@@ -114,6 +114,95 @@ func TestStorageResource_Create(t *testing.T) {
 	})
 }
 
+func TestStorageResource_PreviewSuffixPatchFailureKeepsVolume(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failPatch atomic.Bool
+	failPatch.Store(true)
+	suffix := true
+	var mu sync.Mutex
+	const id = "stor-suffix-uuid"
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/applications/{appUUID}/storages", func(w http.ResponseWriter, r *http.Request) {
+		posts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(map[string]string{"uuid": id})
+	})
+	mux.HandleFunc("PATCH /api/v1/applications/{appUUID}/storages", func(w http.ResponseWriter, r *http.Request) {
+		if failPatch.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		mu.Lock()
+		suffix = false
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /api/v1/applications/{appUUID}/storages", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		enabled := suffix
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string][]client.Storage{
+			"persistent_storages": {{
+				UUID:                   id,
+				Name:                   "app-data",
+				MountPath:              "/data",
+				IsPreviewSuffixEnabled: &enabled,
+			}},
+			"file_storages": {},
+		})
+	})
+	mux.HandleFunc("DELETE /api/v1/applications/{appUUID}/storages/{storUUID}", func(w http.ResponseWriter, r *http.Request) {
+		deletes.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+	cfg := testStorageResourceConfig(srv.URL, `
+		application_uuid            = "cccc0001-0001-4000-8000-000000000001"
+		name                        = "app-data"
+		mount_path                  = "/data"
+		is_preview_suffix_enabled   = false
+	`)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config:             cfg,
+			ExpectNonEmptyPlan: true,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_storage.test", "uuid", id),
+				resource.TestCheckResourceAttr("coolify_storage.test", "is_preview_suffix_enabled", "false"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}, {
+			PreConfig: func() { failPatch.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_storage.test", "is_preview_suffix_enabled", "false"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1 (a second create means the volume was replaced)", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}},
+	})
+}
+
 // ---------------------------------------------------------------------------
 // TestStorageResource_Update
 // ---------------------------------------------------------------------------
