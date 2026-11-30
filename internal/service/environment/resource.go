@@ -151,11 +151,13 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 		desc := plan.Description.ValueString()
 		updated, err := r.client.UpdateEnvironment(ctx, projectUUID, name, client.UpdateEnvironmentInput{Description: &desc})
 		if err != nil {
-			resp.Diagnostics.AddError("Error setting environment description",
-				fmt.Sprintf("environment %s/%s was created but PATCH description failed: %s", projectUUID, name, err))
-			return
-		}
-		if updated.Description != "" {
+			// State already contains the environment. An error would taint
+			// it and the next apply would delete it.
+			resp.Diagnostics.AddWarning(
+				"Environment description was not updated",
+				fmt.Sprintf("Coolify created environment %s/%s, but the description update failed: %s. Terraform kept the environment. The description is still only in Terraform state. Change it, or replace the environment, to send it again.", projectUUID, name, err),
+			)
+		} else if updated.Description != "" {
 			plan.Description = types.StringValue(updated.Description)
 		}
 	}
