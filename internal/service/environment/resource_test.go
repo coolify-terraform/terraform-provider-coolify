@@ -289,8 +289,15 @@ func TestEnvironmentResource_DescriptionPatchFailureKeepsEnvironment(t *testing.
 			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
 			return
 		}
+		var body struct {
+			Description *string `json:"description"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Description == nil || *body.Description != "Staging environment" {
+			http.Error(w, `{"message":"description was not sent"}`, http.StatusUnprocessableEntity)
+			return
+		}
 		mu.Lock()
-		description = "Staging environment"
+		description = *body.Description
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -313,7 +320,8 @@ resource "coolify_environment" "test" {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{{
-			Config: cfg,
+			Config:             cfg,
+			ExpectNonEmptyPlan: true,
 			Check: resource.ComposeAggregateTestCheckFunc(
 				resource.TestCheckResourceAttr("coolify_environment.test", "uuid", envUUID),
 				resource.TestCheckResourceAttr("coolify_environment.test", "description", "Staging environment"),
@@ -328,18 +336,20 @@ resource "coolify_environment" "test" {
 				},
 			),
 		}, {
-			Config:             cfg,
-			PlanOnly:           true,
-			ExpectNonEmptyPlan: false,
-			Check: func(*terraform.State) error {
-				if posts.Load() != 1 {
-					return fmt.Errorf("posts = %d, want 1 (a second create means the environment was replaced)", posts.Load())
-				}
-				if deletes.Load() != 0 {
-					return fmt.Errorf("deletes = %d, want 0", deletes.Load())
-				}
-				return nil
-			},
+			PreConfig: func() { failPatch.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_environment.test", "description", "Staging environment"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1 (a second create means the environment was replaced)", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
 		}},
 	})
 }

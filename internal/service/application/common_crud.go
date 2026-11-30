@@ -112,6 +112,40 @@ func withForceDomainOverride(input *client.UpdateApplicationInput, force bool) {
 	}
 }
 
+const extendedPatchPendingKey = "extended_patch_pending"
+
+// resourcePrivate is the framework private-state bag. The concrete type
+// lives in an internal framework package, so callers pass resp.Private.
+type resourcePrivate interface {
+	GetKey(context.Context, string) ([]byte, diag.Diagnostics)
+	SetKey(context.Context, string, []byte) diag.Diagnostics
+}
+
+func markExtendedPatchPending(ctx context.Context, private resourcePrivate) diag.Diagnostics {
+	if private == nil {
+		return diag.Diagnostics{diag.NewErrorDiagnostic(
+			"Uninitialized private state",
+			"The provider could not record that the application post-create update still needs to be sent.",
+		)}
+	}
+	return private.SetKey(ctx, extendedPatchPendingKey, []byte("true"))
+}
+
+func extendedPatchPending(ctx context.Context, private resourcePrivate) bool {
+	if private == nil {
+		return false
+	}
+	value, diags := private.GetKey(ctx, extendedPatchPendingKey)
+	return !diags.HasError() && string(value) == "true"
+}
+
+func clearExtendedPatchPending(ctx context.Context, private resourcePrivate) diag.Diagnostics {
+	if private == nil {
+		return nil
+	}
+	return private.SetKey(ctx, extendedPatchPendingKey, nil)
+}
+
 // updateAndReadBack performs the shared update-then-read pattern for all
 // application resources. If RedeployOnUpdate is true and runtime-affecting
 // fields changed (common or type-specific), it automatically restarts the
@@ -140,6 +174,9 @@ func updateAndReadBack(ctx context.Context, c *client.Client, resp *resource.Upd
 		return
 	}
 	args.Flatten(app)
+	// The post-create update has now been sent. Later refreshes must keep
+	// secrets that GET omits, instead of planning them again.
+	resp.Diagnostics.Append(clearExtendedPatchPending(ctx, resp.Private)...)
 }
 
 func readApplicationAfterUpdate(ctx context.Context, c *client.Client, uuid string) (*client.Application, error) {

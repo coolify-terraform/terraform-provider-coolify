@@ -204,6 +204,7 @@ func (r *dockerfileApplicationResource) Create(ctx context.Context, req resource
 			"Application extended fields were not updated",
 			fmt.Sprintf("Coolify created application %s, but the post-create update failed: %s. Terraform kept the application. The next plan updates those fields in place.", created.UUID, err),
 		)
+		resp.Diagnostics.Append(markExtendedPatchPending(ctx, resp.Private)...)
 		normalizeUnwrittenAppFields(plan.common())
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
@@ -227,6 +228,7 @@ func (r *dockerfileApplicationResource) Read(ctx context.Context, req resource.R
 	}
 	readApplication(ctx, r.client, "coolify_application_dockerfile", state.UUID.ValueString(), resp, func(app *client.Application) {
 		flattenDockerfileApplication(app, &state, r.client)
+		dropUnconfirmedExtendedFields(ctx, req.Private, state.common())
 		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	})
 }

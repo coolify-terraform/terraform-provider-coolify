@@ -680,6 +680,112 @@ resource "coolify_server" "test" {
 	})
 }
 
+func TestServerResource_SettingsPatchFailureKeepsServer(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failPatch atomic.Bool
+	failPatch.Store(true)
+	const id = "bbbb0003-0003-4000-8000-000000000003"
+	builds := 2
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/servers", func(w http.ResponseWriter, r *http.Request) {
+		posts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(serverSettingsBody(id, 2))
+	})
+	mux.HandleFunc("PATCH /api/v1/servers/", func(w http.ResponseWriter, r *http.Request) {
+		if failPatch.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		var body struct {
+			ConcurrentBuilds *int `json:"concurrent_builds"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ConcurrentBuilds == nil || *body.ConcurrentBuilds != 8 {
+			http.Error(w, `{"message":"concurrent_builds was not sent"}`, http.StatusUnprocessableEntity)
+			return
+		}
+		mu.Lock()
+		builds = 8
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"uuid": id})
+	})
+	mux.HandleFunc("GET /api/v1/servers/", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/v1/servers/"+id) {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		mu.Lock()
+		n := builds
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(serverSettingsBody(id, n))
+	})
+	mux.HandleFunc("DELETE /api/v1/servers/", func(w http.ResponseWriter, r *http.Request) {
+		deletes.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_server" "test" {
+  name              = "settings-server"
+  ip                = "10.0.0.1"
+  private_key_uuid  = "dddd0002-0002-4000-8000-000000000002"
+  concurrent_builds = 8
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config:             cfg,
+			ExpectNonEmptyPlan: true,
+			Check: func(*terraform.State) error {
+				if posts.Load() != 1 {
+					return fmt.Errorf("posts = %d, want 1", posts.Load())
+				}
+				if deletes.Load() != 0 {
+					return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+				}
+				return nil
+			},
+		}, {
+			PreConfig: func() { failPatch.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_server.test", "concurrent_builds", "8"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 {
+						return fmt.Errorf("posts = %d, want 1 (a second create means the server was replaced)", posts.Load())
+					}
+					if deletes.Load() != 0 {
+						return fmt.Errorf("deletes = %d, want 0", deletes.Load())
+					}
+					return nil
+				},
+			),
+		}},
+	})
+}
+
+func serverSettingsBody(id string, builds int) map[string]any {
+	return map[string]any{
+		"uuid": id, "name": "settings-server", "ip": "10.0.0.1", "port": 22, "user": "root",
+		"private_key_uuid": "dddd0002-0002-4000-8000-000000000002",
+		"settings": map[string]any{
+			"concurrent_builds":                        builds,
+			"dynamic_timeout":                          3600,
+			"deployment_queue_limit":                   25,
+			"connection_timeout":                       10,
+			"server_disk_usage_notification_threshold": 80,
+			"is_terminal_enabled":                      true,
+		},
+	}
+}
+
 func TestServerResource_UnsupportedExtendedSettingsAreRejectedBySchema(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(acctest.WithVersionEndpoint(http.NotFoundHandler()))

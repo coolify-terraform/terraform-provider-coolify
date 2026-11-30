@@ -314,6 +314,8 @@ func (r *hetznerServerResource) Create(ctx context.Context, req resource.CreateR
 			"Server settings were not updated",
 			fmt.Sprintf("Coolify created server %s, but the follow-up settings update failed: %s. Terraform kept the server. The next plan updates those settings in place.", created.UUID, err),
 		)
+		server.NullUnknownServerCreateFields(plan.commonPtrs())
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
 

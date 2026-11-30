@@ -279,6 +279,11 @@ func (r *hostingerServerResource) Create(ctx context.Context, req resource.Creat
 			"Server settings were not updated",
 			fmt.Sprintf("Coolify created server %s, but the follow-up settings update failed: %s. Terraform kept the server. The next plan updates those settings in place.", created.UUID, err),
 		)
+		server.NullUnknownServerCreateFields(plan.commonPtrs())
+		// The purchase response has no VM status. Leaving it unknown makes
+		// Terraform reject the apply, so the kept server never reaches state.
+		nullUnknownHostingerVMStatus(&plan.HostingerVMStatus)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
 	srv, err := r.client.GetServer(ctx, created.UUID)
@@ -455,10 +460,18 @@ func flattenHostingerServer(c *client.Client, srv *client.Server, model *hosting
 	}
 	if srv.HostingerVirtualMachineStatus != "" {
 		model.HostingerVMStatus = types.StringValue(srv.HostingerVirtualMachineStatus)
-	} else if model.HostingerVMStatus.IsUnknown() {
-		model.HostingerVMStatus = types.StringNull()
+	} else {
+		nullUnknownHostingerVMStatus(&model.HostingerVMStatus)
 	}
 	model.Provisioning = types.BoolValue(ipIsPlaceholder(model.IP.ValueString()))
+}
+
+// nullUnknownHostingerVMStatus clears a status the purchase response never
+// returns. A known value from a later read is left alone.
+func nullUnknownHostingerVMStatus(status *types.String) {
+	if status != nil && status.IsUnknown() {
+		*status = types.StringNull()
+	}
 }
 
 func ipIsPlaceholder(ip string) bool {
