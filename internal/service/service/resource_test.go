@@ -1429,6 +1429,139 @@ resource "coolify_service" "test" {
 // TestServiceResource_CreateAPIError
 // ---------------------------------------------------------------------------
 
+func TestServiceResource_EmptyNameStaysEmpty(t *testing.T) {
+	t.Parallel()
+	var deleted atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/services", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"uuid":"dddd0001-0001-4000-8000-000000000001"}`))
+	})
+	mux.HandleFunc("GET /api/v1/services/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if deleted.Load() {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"uuid":%q,"name":"","description":"","project_uuid":"aaaa0001-0001-4000-8000-000000000001","server_uuid":"bbbb0001-0001-4000-8000-000000000001","environment_name":"production","type":"plausible"}`, r.PathValue("uuid"))
+	})
+	mux.HandleFunc("DELETE /api/v1/services/{uuid}", func(w http.ResponseWriter, _ *http.Request) {
+		deleted.Store(true)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"message":"deleted"}`))
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_service" "test" {
+  project_uuid = "aaaa0001-0001-4000-8000-000000000001"
+  server_uuid  = "bbbb0001-0001-4000-8000-000000000001"
+  type         = "plausible"
+  name         = ""
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: cfg,
+			Check:  resource.TestCheckResourceAttr("coolify_service.test", "name", ""),
+		}, {
+			Config:             cfg,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: false,
+		}},
+	})
+}
+
+func TestServiceResource_DefaultVariablesPatchFailureKeepsService(t *testing.T) {
+	t.Parallel()
+	var posts, deletes atomic.Int32
+	var failPatch atomic.Bool
+	failPatch.Store(true)
+	const id = "dddd0001-0001-4000-8000-000000000001"
+	applied := false
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/services", func(w http.ResponseWriter, _ *http.Request) {
+		posts.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprintf(w, `{"uuid":%q}`, id)
+	})
+	mux.HandleFunc("PATCH /api/v1/services/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if failPatch.Load() {
+			http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+			return
+		}
+		var body struct {
+			Include *bool `json:"include_coolify_default_variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Include == nil || !*body.Include {
+			http.Error(w, `{"message":"include_coolify_default_variables was not sent"}`, http.StatusUnprocessableEntity)
+			return
+		}
+		mu.Lock()
+		applied = true
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"uuid":%q}`, id)
+	})
+	mux.HandleFunc("GET /api/v1/services/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if deletes.Load() > 0 {
+			http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
+			return
+		}
+		mu.Lock()
+		on := applied
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"uuid":%q,"name":"web","project_uuid":"aaaa0001-0001-4000-8000-000000000001","server_uuid":"bbbb0001-0001-4000-8000-000000000001","environment_name":"production","type":"plausible","include_coolify_default_variables":%t}`, r.PathValue("uuid"), on)
+	})
+	mux.HandleFunc("DELETE /api/v1/services/{uuid}", func(w http.ResponseWriter, _ *http.Request) {
+		deletes.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.5.1"))
+	defer srv.Close()
+	cfg := acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_service" "test" {
+  project_uuid                       = "aaaa0001-0001-4000-8000-000000000001"
+  server_uuid                        = "bbbb0001-0001-4000-8000-000000000001"
+  type                               = "plausible"
+  include_coolify_default_variables  = true
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config:             cfg,
+			ExpectNonEmptyPlan: true,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_service.test", "uuid", id),
+				func(*terraform.State) error {
+					if posts.Load() != 1 || deletes.Load() != 0 {
+						return fmt.Errorf("posts=%d deletes=%d, want 1 and 0", posts.Load(), deletes.Load())
+					}
+					return nil
+				},
+			),
+		}, {
+			PreConfig: func() { failPatch.Store(false) },
+			Config:    cfg,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("coolify_service.test", "include_coolify_default_variables", "true"),
+				func(*terraform.State) error {
+					if posts.Load() != 1 || deletes.Load() != 0 {
+						return fmt.Errorf("posts=%d deletes=%d, want 1 and 0", posts.Load(), deletes.Load())
+					}
+					return nil
+				},
+			),
+		}},
+	})
+}
+
 func TestServiceResource_CreateAPIError(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()

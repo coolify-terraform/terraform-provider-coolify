@@ -384,9 +384,9 @@ func (r *serviceResource) Create(ctx context.Context, req resource.CreateRequest
 			IncludeCoolifyDefaultVariables: includeVars,
 		})
 		if patchErr != nil {
-			resp.Diagnostics.AddError(
-				"Service created but a Coolify >= v4.5.1 setting was not applied",
-				fmt.Sprintf("service %s: %s", created.UUID, patchErr),
+			resp.Diagnostics.AddWarning(
+				"Service setting was not updated",
+				fmt.Sprintf("Coolify created service %s, but include_coolify_default_variables was not saved: %s. Terraform kept the service. The next refresh reads the API value, and the next plan sends the setting.", created.UUID, patchErr),
 			)
 			return
 		}
@@ -654,7 +654,7 @@ func serviceRedactAllEnvChanged(c *client.Client, plan, state types.Bool, diags 
 
 func flattenService(c *client.Client, svc *client.Service, model *serviceResourceModel) {
 	model.UUID = types.StringValue(svc.UUID)
-	model.Name = flex.StringToFramework(svc.Name)
+	model.Name = flex.StringFromAPI(svc.Name, model.Name)
 	model.Description = flex.StringFromAPI(svc.Description, model.Description)
 	model.Status = flex.StringToFramework(svc.Status)
 	// instant_deploy and delete_backups are not returned by GET.
