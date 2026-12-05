@@ -25,13 +25,19 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   watch:
     name: Watch channels + tip API
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      tip: ${{ steps.tip.outcome }}
+      preview: ${{ steps.preview.outcome }}
+      check: ${{ steps.check.outcome }}
     steps:
       - name: Harden runner
         if: runner.os == 'Linux'
@@ -43,6 +49,7 @@ jobs:
           persist-credentials: false
 
       - name: Extract Coolify tip contract (default branch)
+        id: tip
         run: |
           set -euo pipefail
           # Fresh tip extract for API drift detection (version strings can lag tip).
@@ -50,6 +57,7 @@ jobs:
           test -f testdata/contracts/coolify-v4-latest.json
 
       - name: Extract Coolify preview contract (next branch)
+        id: preview
         run: |
           set -euo pipefail
           # coollabsio/coolify:preview is built from next. main's stable.coolify
@@ -58,6 +66,7 @@ jobs:
           test -f testdata/contracts/coolify-next.json
 
       - name: Check Coolify channels and open, update, or replace issue
+        id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -111,3 +120,39 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  report:
+    name: Report channel failure
+    needs: watch
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden runner
+        if: runner.os == 'Linux'
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report channel watch failure
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NIGHTLY_FAILURE_ASSIGNEE: ${{ vars.NIGHTLY_FAILURE_ASSIGNEE || 'SebTardif' }}
+          WATCH_RESULT: ${{ needs.watch.result }}
+          TIP_OUTCOME: ${{ needs.watch.outputs.tip }}
+          PREVIEW_OUTCOME: ${{ needs.watch.outputs.preview }}
+          CHECK_OUTCOME: ${{ needs.watch.outputs.check }}
+        run: |
+          python3 scripts/report-channel-failure.py --apply \
+            --run-id "${{ github.run_id }}" \
+            --head-sha "${{ github.sha }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --result "$WATCH_RESULT" \
+            --step "Extract Coolify tip contract (default branch)=${TIP_OUTCOME}" \
+            --step "Extract Coolify preview contract (next branch)=${PREVIEW_OUTCOME}" \
+            --step "Check Coolify channels and open, update, or replace issue=${CHECK_OUTCOME}"

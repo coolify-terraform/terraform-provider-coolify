@@ -151,6 +151,21 @@ class WorkflowTriggerTests(unittest.TestCase):
         self.assertIn("self-repository:", ziz)
         self.assertIn("github-app:", ziz)
 
+    def test_channel_watch_failure_opens_an_assigned_issue(self) -> None:
+        channels = (WORKFLOWS / "coolify-channels.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/report-channel-failure.py --apply", channels)
+        report = channels[channels.index("name: Report channel failure") :]
+        self.assertIn("if: always()", report)
+        self.assertIn("needs: watch", report)
+        self.assertIn('NIGHTLY_FAILURE_ASSIGNEE: ${{ vars.NIGHTLY_FAILURE_ASSIGNEE || \'SebTardif\' }}', report)
+        self.assertIn("WATCH_RESULT: ${{ needs.watch.result }}", report)
+        self.assertIn('--result "$WATCH_RESULT"', report)
+        self.assertNotIn("issues: write", channels[: channels.index("jobs:")])
+        triage = (WORKFLOWS / "issue-triage.yml").read_text(encoding="utf-8")
+        self.assertIn("labelNames.includes('channel-watch-failure')", triage)
+        self.assertIn("labels: ['channel-watch-failure', 'ready']", triage)
+        self.assertIn("issue.title.startsWith('Coolify Channels red:')", triage)
+
     def test_contract_freshness_issues_are_ready_and_assigned(self) -> None:
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         start = ci.index("name: Contract Freshness")

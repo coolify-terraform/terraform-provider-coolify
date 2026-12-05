@@ -256,7 +256,10 @@ counts new and removed routes and success response shapes (object wrapper
 versus bare list), not only model fields and allow-lists. It opens, updates, or
 closes a `coolify-channel` issue (`scripts/check-coolify-channels.py`).
 A channel, release, or drift change closes the current issue and opens
-a new one. An unchanged snapshot only rewrites Last checked. Weekly `contract-freshness` (Monday
+a new one. An unchanged snapshot only rewrites Last checked. A red run
+opens or replaces an assigned `channel-watch-failure` issue
+(`scripts/report-channel-failure.py`); a green run closes it. That issue
+is the job failure, not the `coolify-channel` snapshot. Weekly `contract-freshness` (Monday
 `ci.yml`) skips creating a `contract-drift` issue when a
 `coolify-channel` issue is already open, and the channel job closes
 leftover freshness issues as duplicates of that watch.

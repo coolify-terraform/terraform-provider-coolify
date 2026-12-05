@@ -58,6 +58,21 @@ jobs:
               return;
             }
 
+            // Coolify Channels workflow failure. Same bot-author trap.
+            if (
+              issue.title.startsWith('Coolify Channels red:') ||
+              labelNames.includes('channel-watch-failure')
+            ) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['channel-watch-failure', 'ready']
+              });
+              core.info('Channel watch failure: labeled channel-watch-failure,ready');
+              return;
+            }
+
             // Weekly contract freshness. Same bot-author trap as nightly.
             if (labelNames.includes('contract-drift')) {
               await github.rest.issues.addLabels({

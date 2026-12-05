@@ -935,10 +935,8 @@ def extract_validation_patterns(app_dir: Path) -> dict[str, str]:
         r"const\s+(\w+_PATTERN)\s*=\s*['\"](.+?)['\"]", content
     ):
         patterns[name] = regex
-    # Match: regex in method returns
-    for name, regex in re.findall(
-        r"'regex:(/[^']+/)'", content
-    ):
+    # One capture group: findall returns strings, not (name, regex) pairs.
+    for regex in re.findall(r"'regex:(/[^']+/)'", content):
         patterns[f"inline_{len(patterns)}"] = regex
     return patterns
 

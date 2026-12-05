@@ -1067,6 +1067,38 @@ class TestCleanRule(unittest.TestCase):
         self.assertEqual(ec._clean_rule(""), "")
 
 
+# ── extract_validation_patterns ─────────────────────────────────────
+
+
+class TestExtractValidationPatterns(unittest.TestCase):
+    def test_inline_regex_literal_is_stored(self):
+        # Coolify ValidationPatterns.php returns literals such as
+        # 'regex:/^\d*\.?\d+$/'. findall with one group yields strings.
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            support = app / "Support"
+            support.mkdir()
+            (support / "ValidationPatterns.php").write_text(
+                r"""<?php
+class ValidationPatterns {
+    const NAME_PATTERN = '/^[a-z]+$/';
+    const DESCRIPTION_PATTERN = '/^[\p{L}\'\"+=]+$/u';
+    public static function ratio(): array {
+        return ['string', 'regex:/^\d*\.?\d+$/'];
+    }
+    public static function listOfInts(): array {
+        return ['string', 'regex:/^(\d+)(,\d+)*$/'];
+    }
+}
+""",
+                encoding="utf-8",
+            )
+            got = ec.extract_validation_patterns(app)
+        self.assertEqual(got["NAME_PATTERN"], "/^[a-z]+$/")
+        self.assertIn(r"/^\d*\.?\d+$/", set(got.values()))
+        self.assertIn(r"/^(\d+)(,\d+)*$/", set(got.values()))
+
+
 # ── extract_validation_rules ────────────────────────────────────────
 
 
