@@ -25,13 +25,15 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   watch:
     name: Watch channels + tip API
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
     outputs:
       tip: ${{ steps.tip.outcome }}
       preview: ${{ steps.preview.outcome }}
@@ -125,6 +127,9 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Harden runner
         if: runner.os == 'Linux'
@@ -138,12 +143,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NIGHTLY_FAILURE_ASSIGNEE: ${{ vars.NIGHTLY_FAILURE_ASSIGNEE || 'SebTardif' }}
+          WATCH_RESULT: ${{ needs.watch.result }}
+          TIP_OUTCOME: ${{ needs.watch.outputs.tip }}
+          PREVIEW_OUTCOME: ${{ needs.watch.outputs.preview }}
+          CHECK_OUTCOME: ${{ needs.watch.outputs.check }}
         run: |
           python3 scripts/report-channel-failure.py --apply \
             --run-id "${{ github.run_id }}" \
             --head-sha "${{ github.sha }}" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            --result "${{ needs.watch.result }}" \
-            --step "Extract Coolify tip contract (default branch)=${{ needs.watch.outputs.tip }}" \
-            --step "Extract Coolify preview contract (next branch)=${{ needs.watch.outputs.preview }}" \
-            --step "Check Coolify channels and open, update, or replace issue=${{ needs.watch.outputs.check }}"
+            --result "$WATCH_RESULT" \
+            --step "Extract Coolify tip contract (default branch)=${TIP_OUTCOME}" \
+            --step "Extract Coolify preview contract (next branch)=${PREVIEW_OUTCOME}" \
+            --step "Check Coolify channels and open, update, or replace issue=${CHECK_OUTCOME}"
