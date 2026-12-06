@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -20,6 +21,8 @@ func TestApplicationArchiveResource_UploadsThenCreates(t *testing.T) {
 	if err := os.WriteFile(archivePath, []byte("tar-bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// HCL reads \U in a quoted string as a Unicode escape. Quote the temp path.
+	hclPath := strconv.Quote(archivePath)
 	var created bool
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/applications/archive/uploads", func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +59,7 @@ resource "coolify_application_archive" "test" {
   server_uuid      = "bbbb0001-0001-4000-8000-000000000001"
   environment_name = "production"
   name             = "docs"
-  archive_path     = "` + archivePath + `"
+  archive_path     = ` + hclPath + `
 }
 `,
 			Check: resource.ComposeAggregateTestCheckFunc(
@@ -72,7 +75,7 @@ resource "coolify_application_archive" "test" {
   server_uuid      = "bbbb0001-0001-4000-8000-000000000001"
   environment_name = "production"
   name             = "docs"
-  archive_path     = "` + archivePath + `"
+  archive_path     = ` + hclPath + `
 }
 `,
 			PlanOnly:           true,
