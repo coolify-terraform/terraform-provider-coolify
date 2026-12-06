@@ -73,11 +73,15 @@ func archiveAttrs() map[string]schema.Attribute {
 	in := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	return map[string]schema.Attribute{
-		"project_uuid":          schema.StringAttribute{MarkdownDescription: "UUID of the project.", Required: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
-		"server_uuid":           schema.StringAttribute{MarkdownDescription: "UUID of the server that hosts the site.", Required: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
-		"environment_name":      schema.StringAttribute{MarkdownDescription: "Environment name. Set this or environment_uuid.", Optional: true, PlanModifiers: in},
-		"environment_uuid":      schema.StringAttribute{MarkdownDescription: "Environment UUID. Set this or environment_name.", Optional: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
-		"destination_uuid":      schema.StringAttribute{MarkdownDescription: "Destination UUID. Required when the server has more than one destination.", Optional: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
+		"project_uuid":     schema.StringAttribute{MarkdownDescription: "UUID of the project.", Required: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
+		"server_uuid":      schema.StringAttribute{MarkdownDescription: "UUID of the server that hosts the site.", Required: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
+		"environment_name": schema.StringAttribute{MarkdownDescription: "Environment name. Set this or environment_uuid.", Optional: true, PlanModifiers: in},
+		"environment_uuid": schema.StringAttribute{MarkdownDescription: "Environment UUID. Set this or environment_name.", Optional: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()}},
+		"destination_uuid": schema.StringAttribute{
+			MarkdownDescription: "Destination UUID. Coolify requires this when the server has more than one destination. " +
+				"When omitted, create retries with an auto-resolved destination (prefers network `coolify`).",
+			Optional: true, PlanModifiers: in, Validators: []validator.String{validate.UUID()},
+		},
 		"name":                  schema.StringAttribute{MarkdownDescription: "Application name.", Optional: true, PlanModifiers: in},
 		"description":           schema.StringAttribute{MarkdownDescription: "Application description.", Optional: true, PlanModifiers: in},
 		"domains":               schema.StringAttribute{MarkdownDescription: "Comma-separated URLs. Coolify can generate a domain when this is empty.", Optional: true, PlanModifiers: in},
