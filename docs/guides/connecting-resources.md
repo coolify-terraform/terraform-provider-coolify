@@ -20,8 +20,10 @@ destination share it, even when they live in different projects.
 On Coolify **>= v4.2.0**, a server can have **multiple destinations**
 (extra Docker networks managed with `coolify_destination`). When more than
 one destination exists, create calls require `destination_uuid` on the
-application, database, or service (create-only). If you omit it, the
-provider auto-resolves when possible (prefers network name `coolify`).
+application, static archive, database, or service (create-only). If you
+omit it, the provider auto-resolves when possible (prefers network name
+`coolify`). Static archive create (`coolify_application_archive`) uses
+that same retry.
 See the Common Errors guide for the multi-destination API message.
 
 This means:

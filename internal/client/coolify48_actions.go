@@ -209,8 +209,17 @@ func (c *Client) CreateStaticArchiveApplication(ctx context.Context, input Creat
 		return nil, err
 	}
 	var out StaticArchiveApplication
-	if err := c.doWithStatus(ctx, http.MethodPost, "/api/v1/applications/archive", input, &out, http.StatusCreated); err != nil {
-		return nil, fmt.Errorf("creating static archive application: %w", err)
+	if err := c.createWithDestinationRetry(
+		ctx,
+		"/api/v1/applications/archive",
+		&input,
+		input.ServerUUID,
+		input.DestinationUUID,
+		func(dest string) { input.DestinationUUID = dest },
+		&out,
+		"creating static archive application",
+	); err != nil {
+		return nil, err
 	}
 	if out.UUID == "" {
 		return nil, fmt.Errorf("creating static archive application: API returned empty UUID")

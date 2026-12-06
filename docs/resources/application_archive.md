@@ -35,7 +35,7 @@ resource "coolify_application_archive" "example" {
 - `archive_path` (String) Local path of the archive to upload. Coolify accepts at most 1 GiB compressed.
 - `autogenerate_domain` (Boolean) Generate a domain when domains is empty. Coolify defaults this to true when it is omitted.
 - `description` (String) Application description.
-- `destination_uuid` (String) Destination UUID. Required when the server has more than one destination.
+- `destination_uuid` (String) Destination UUID. Coolify requires this when the server has more than one destination. When omitted, create retries with an auto-resolved destination (prefers network `coolify`).
 - `domains` (String) Comma-separated URLs. Coolify can generate a domain when this is empty.
 - `environment_name` (String) Environment name. Set this or environment_uuid.
 - `environment_uuid` (String) Environment UUID. Set this or environment_name.

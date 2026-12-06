@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -137,6 +138,57 @@ func TestCreateStaticArchive_SendsUploadID(t *testing.T) {
 	assert.Contains(t, got, `"upload_id":"11111111-1111-4111-8111-111111111111"`)
 	assert.Contains(t, got, `"is_spa":true`)
 	assert.NotContains(t, got, "autogenerate_domain")
+}
+
+func TestCreateStaticArchive_ResolvesDestination(t *testing.T) {
+	t.Parallel()
+	var attempts int
+	var gotBody map[string]any
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/servers/{uuid}/destinations", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]Destination{{UUID: "dest-archive-1", Network: "coolify", Type: "standalone"}})
+	})
+	mux.HandleFunc("POST /api/v1/applications/archive", func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&gotBody))
+		if attempts == 1 {
+			http.Error(w, `{"message":"Server has multiple destinations and you do not set destination_uuid."}`, http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(StaticArchiveApplication{UUID: "app-archive-1"})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, "test-token")
+	c.CoolifyVersion = "4.8.0-rc.1"
+	created, err := c.CreateStaticArchiveApplication(context.Background(), CreateStaticArchiveInput{
+		ProjectUUID: "p", ServerUUID: "s", EnvironmentName: "production", Name: "docs",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "app-archive-1", created.UUID)
+	assert.Equal(t, 2, attempts)
+	assert.Equal(t, "dest-archive-1", gotBody["destination_uuid"])
+}
+
+func TestCreateStaticArchive_ResolveDestinationFails(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/servers/{uuid}/destinations", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]Destination{})
+	})
+	mux.HandleFunc("POST /api/v1/applications/archive", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"message":"Server has multiple destinations and you do not set destination_uuid."}`, http.StatusBadRequest)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, "test-token")
+	c.CoolifyVersion = "4.8.0-rc.1"
+	_, err := c.CreateStaticArchiveApplication(context.Background(), CreateStaticArchiveInput{
+		ProjectUUID: "p", ServerUUID: "s", EnvironmentName: "production",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Coolify requires destination_uuid (multiple destinations) but none could be resolved")
 }
 
 func TestCoolify48Actions_RejectedBelow48(t *testing.T) {
