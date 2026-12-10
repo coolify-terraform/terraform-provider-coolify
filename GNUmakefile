@@ -117,20 +117,20 @@ contract-check: ## Verify contract client/schema coverage and skip taxonomy
 	go test -race -count=1 -run 'TestContractCoverage|TestWriteCoverage|TestSchemaCoverage|TestSkipTaxonomy|TestValidateFieldSkip|TestSkipMap' ./internal/spectest/ -v
 
 contract-compat: check-python3 ## Check endpoint field compatibility across Coolify versions
-	python3 scripts/check-contract-compat.py --ci
+	$(PYTHON) scripts/check-contract-compat.py --ci
 
 schema-contract: check-python3 ## Check schema rules and request-decode mocks against the contract
-	python3 scripts/check-schema-contract.py
-	python3 scripts/check-request-decode.py
+	$(PYTHON) scripts/check-schema-contract.py
+	$(PYTHON) scripts/check-request-decode.py
 
 release-check: check-python3 ## Require green CI and edge/stable/floor acceptance on origin/main
-	python3 scripts/release-check.py
+	$(PYTHON) scripts/release-check.py
 
 contract-matrix: check-python3 ## Generate API contract accuracy matrix page
-	python3 scripts/generate-contract-matrix.py
+	$(PYTHON) scripts/generate-contract-matrix.py
 
 spec-generate: check-python3 ## Regenerate OpenAPI spec from contract (patches in place)
-	python3 scripts/generate-openapi.py \
+	$(PYTHON) scripts/generate-openapi.py \
 		--contract testdata/contracts/coolify-v4.json \
 		--spec testdata/specs/coolify-v4.json \
 		--output testdata/specs/coolify-v4.json
@@ -238,14 +238,18 @@ zizmor-check: check-python3 ## Lint workflows and composite actions with zizmor 
 	@venv="$(BIN_DIR)/zizmor-venv"; \
 	req=".github/requirements/zizmor.txt"; \
 	mkdir -p "$(BIN_DIR)"; \
-	hash="$$(python3 -c 'import hashlib,pathlib; print(hashlib.sha256(pathlib.Path(".github/requirements/zizmor.txt").read_bytes()).hexdigest())')"; \
+	hash="$$($(PYTHON) -c 'import hashlib,pathlib; print(hashlib.sha256(pathlib.Path(".github/requirements/zizmor.txt").read_bytes()).hexdigest())')"; \
 	stamp="$$venv/.requirements.sha256"; \
-	if [ ! -x "$$venv/bin/zizmor" ] || [ ! -f "$$stamp" ] || [ "$$(cat "$$stamp")" != "$$hash" ]; then \
-	  python3 -m venv "$$venv"; \
-	  "$$venv/bin/pip" install --require-hashes -r "$$req"; \
+	if [ -x "$$venv/bin/zizmor" ]; then zizmor_bin="$$venv/bin/zizmor"; \
+	elif [ -x "$$venv/Scripts/zizmor.exe" ]; then zizmor_bin="$$venv/Scripts/zizmor.exe"; \
+	else zizmor_bin=""; fi; \
+	if [ -z "$$zizmor_bin" ] || [ ! -f "$$stamp" ] || [ "$$(cat "$$stamp")" != "$$hash" ]; then \
+	  $(PYTHON) -m venv "$$venv"; \
+	  if [ -x "$$venv/bin/pip" ]; then "$$venv/bin/pip" install --require-hashes -r "$$req"; zizmor_bin="$$venv/bin/zizmor"; \
+	  else "$$venv/Scripts/pip.exe" install --require-hashes -r "$$req"; zizmor_bin="$$venv/Scripts/zizmor.exe"; fi; \
 	  echo "$$hash" > "$$stamp"; \
 	fi; \
-	"$$venv/bin/zizmor" --config .github/zizmor.yml .github/workflows .github/actions
+	"$$zizmor_bin" --config .github/zizmor.yml .github/workflows .github/actions
 
 # make tools stamps the semver via ldflags. Plain go install @vX prints Version dev.
 check-tfplugindocs: ## Verify tfplugindocs version matches tools/go.mod
