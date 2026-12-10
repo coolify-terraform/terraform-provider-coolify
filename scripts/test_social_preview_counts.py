@@ -38,6 +38,7 @@ class TestSocialPreviewCounts(unittest.TestCase):
     def test_workflow_counts_lines_not_files(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
         self.assertNotIn("grep -rl 'func New", text)
+        self.assertNotIn("| wc -l", text)
         self.assertIn("^func New[[:alnum:]]*Resource\\(\\)", text)
         self.assertIn("^func New[[:alnum:]]*DataSource\\(\\)", text)
 

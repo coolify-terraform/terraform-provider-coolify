@@ -48,9 +48,9 @@ jobs:
           # Count constructors, not files. projectconfig/actions.go declares
           # several resources, and two data-source files declare several each.
           RESOURCES=$(grep -R -n -E '^func New[[:alnum:]]*Resource\(\)' internal/service --include='*.go' \
-            | grep -v '_test.go:' | grep -v 'data_source' | wc -l | tr -d ' ')
+            | grep -v '_test.go:' | grep -cv 'data_source')
           DATASOURCES=$(grep -R -n -E '^func New[[:alnum:]]*DataSource\(\)' internal/service --include='*.go' \
-            | grep -v '_test.go:' | wc -l | tr -d ' ')
+            | grep -cv '_test.go:')
           RAW_TESTS=$(grep -rc 'func Test' --include='*_test.go' . \
             | awk -F: '{s+=$2}END{print s}')
           TESTS=$(python3 -c "print((${RAW_TESTS}//50)*50)")
