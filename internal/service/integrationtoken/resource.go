@@ -175,6 +175,10 @@ func (r *integrationTokenResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() || !r.requireCoolify46(&resp.Diagnostics) {
 		return
 	}
+	validateInfisicalClientID(plan.Provider, plan.MetadataClientID, false, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	created, err := r.client.CreateIntegrationToken(ctx, createInput(ctx, plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating integration token", fmt.Sprintf("integration token %q: %s", plan.Name.ValueString(), err))
@@ -219,6 +223,10 @@ func (r *integrationTokenResource) Update(ctx context.Context, req resource.Upda
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() || !r.requireCoolify46(&resp.Diagnostics) {
+		return
+	}
+	validateInfisicalClientID(plan.Provider, plan.MetadataClientID, false, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	input := updateInput(ctx, plan, state)

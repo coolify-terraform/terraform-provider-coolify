@@ -29,10 +29,22 @@ func validateIntegrationToken(cfg integrationTokenModel, diags *diag.Diagnostics
 	if provider == "infisical" || provider == "vault" {
 		requireBaseURL(cfg, diags)
 	}
-	if provider == "infisical" && (cfg.MetadataClientID.IsNull() || cfg.MetadataClientID.IsUnknown() || cfg.MetadataClientID.ValueString() == "") {
-		diags.AddAttributeError(path.Root("metadata_client_id"), "Missing Infisical client id", "Infisical integration tokens require metadata_client_id.")
+	if provider == "infisical" {
+		validateInfisicalClientID(cfg.Provider, cfg.MetadataClientID, true, diags)
 	}
 	warnTunnelWithoutDNS(cfg, diags)
+}
+
+func validateInfisicalClientID(provider, clientID types.String, allowUnknown bool, diags *diag.Diagnostics) {
+	if diags == nil || provider.IsNull() || provider.IsUnknown() || provider.ValueString() != "infisical" {
+		return
+	}
+	if allowUnknown && clientID.IsUnknown() {
+		return
+	}
+	if clientID.IsNull() || clientID.IsUnknown() || clientID.ValueString() == "" {
+		diags.AddAttributeError(path.Root("metadata_client_id"), "Missing Infisical client id", "Infisical integration tokens require metadata_client_id.")
+	}
 }
 
 func rejectCloudflareOnly(cfg integrationTokenModel, diags *diag.Diagnostics) {

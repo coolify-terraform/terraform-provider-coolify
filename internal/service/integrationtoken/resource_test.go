@@ -193,3 +193,33 @@ resource "coolify_integration_token" "test" {
 		}},
 	})
 }
+
+func TestIntegrationTokenResource_PlanAllowsUnknownInfisicalClientID(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(http.NotFoundHandler(), "4.6.0"))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_integration_token" "source" {
+  name                 = "source"
+  integration_provider = "cloudflare"
+  token                = "cf-token"
+}
+
+resource "coolify_integration_token" "infisical" {
+  name                 = "infisical"
+  integration_provider = "infisical"
+  token                = "infisical-token"
+  metadata_base_url    = "https://infisical.example"
+  metadata_client_id   = coolify_integration_token.source.uuid
+}
+`,
+		}},
+	})
+}
