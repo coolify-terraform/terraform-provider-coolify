@@ -123,6 +123,9 @@ ssh-keygen -t ed25519 -f "$COOLIFY_DATA_DIR/ssh/keys/id.root@host.docker.interna
 mkdir -p ~/.ssh
 cat "$COOLIFY_DATA_DIR/ssh/keys/id.root@host.docker.internal.pub" >> ~/.ssh/authorized_keys
 chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
+# Archive publish writes this mount as uid 9999. install.sh uses 9999:root mode 700.
+sudo chown 9999:root "$COOLIFY_DATA_DIR/applications"
+sudo chmod 700 "$COOLIFY_DATA_DIR/applications"
 
 # 6. Create Docker network and start
 docker network create --attachable coolify
