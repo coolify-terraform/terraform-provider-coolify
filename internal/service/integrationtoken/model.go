@@ -72,7 +72,11 @@ func rejectMetadata(cfg integrationTokenModel, diags *diag.Diagnostics) {
 }
 
 func requireBaseURL(cfg integrationTokenModel, allowUnknown bool, diags *diag.Diagnostics) {
-	if diags == nil {
+	if diags == nil || cfg.Provider.IsNull() || cfg.Provider.IsUnknown() {
+		return
+	}
+	provider := cfg.Provider.ValueString()
+	if provider != "infisical" && provider != "vault" {
 		return
 	}
 	// A reference is unknown during plan. Reject it only on apply.
