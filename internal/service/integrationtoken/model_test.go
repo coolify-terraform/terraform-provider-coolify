@@ -56,3 +56,30 @@ func TestValidateIntegrationToken_InfisicalClientID(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateIntegrationToken_SecretManagerBaseURL(t *testing.T) {
+	t.Parallel()
+
+	for _, provider := range []string{"infisical", "vault"} {
+		t.Run(provider, func(t *testing.T) {
+			t.Parallel()
+			cfg := integrationTokenModel{
+				Provider:         types.StringValue(provider),
+				MetadataBaseURL:  types.StringUnknown(),
+				MetadataClientID: types.StringValue("client-id"),
+			}
+			var diags diag.Diagnostics
+			validateIntegrationToken(cfg, &diags)
+			if diags.HasError() {
+				t.Fatalf("unknown base URL during plan = %v", diags.Errors())
+			}
+
+			cfg.MetadataBaseURL = types.StringValue("")
+			diags = nil
+			validateIntegrationToken(cfg, &diags)
+			if !diags.HasError() || diags.Errors()[0].Summary() != "Missing secret-manager URL" {
+				t.Fatalf("empty base URL = %v", diags.Errors())
+			}
+		})
+	}
+}

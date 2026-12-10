@@ -194,6 +194,7 @@ values, causing 422 errors on Coolify < v4.1.2 after importing a database.
 - Use `resource.UnitTest` for unit tests, `resource.Test` for acceptance tests
 - Every resource needs: Create, Update, Import, Disappears tests at minimum
 - Validator rejection tests for custom validators (FQDN format, cron syntax)
+- `ValidateConfig` must not add an error because a value is unknown. Unknown means the config references another resource and the plan has not resolved it yet. Return while it is unknown, and reject null, empty, or still-unknown values in Create and Update before the API call. `internal/spectest/unknown_validation_test.go` fails the build when an `if` adds a diagnostic from a positive `IsUnknown()` check unless that function already returns when `allowUnknown` is set.
 - Create/Update mock handlers must decode the POST/PATCH request body and assert expected field values (name, command, frequency, etc.), not just return a canned response. Without body validation, the mock only tests that the provider sends *a* request, not the *right* request. See `internal/service/storage/resource_test.go` for the pattern.
 - Run with `-race` flag
 

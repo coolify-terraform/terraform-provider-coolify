@@ -141,3 +141,56 @@ func TestIntegrationTokenResource_UpdateRejectsUnresolvedInfisicalClientID(t *te
 		t.Fatalf("API request count = %d, want 0", got)
 	}
 }
+
+func TestIntegrationTokenResource_CreateRejectsUnresolvedBaseURL(t *testing.T) {
+	t.Parallel()
+
+	var apiRequests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		apiRequests.Add(1)
+		http.NotFound(w, req)
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	res := &integrationTokenResource{client: client.New(srv.URL, "test-token")}
+	res.client.CoolifyVersion = "4.6.0"
+	var schemaResp fwresource.SchemaResponse
+	res.Schema(ctx, fwresource.SchemaRequest{}, &schemaResp)
+	if schemaResp.Diagnostics.HasError() {
+		t.Fatalf("schema: %v", schemaResp.Diagnostics.Errors())
+	}
+
+	planModel := integrationTokenModel{
+		UUID:              types.StringUnknown(),
+		Name:              types.StringValue("infisical"),
+		Provider:          types.StringValue("infisical"),
+		Token:             types.StringValue("infisical-token"),
+		Capabilities:      types.ListNull(types.StringType),
+		AutomaticDNS:      types.BoolNull(),
+		ProxiedDNS:        types.BoolNull(),
+		MetadataBaseURL:   types.StringUnknown(),
+		MetadataClientID:  types.StringValue("client-id"),
+		MetadataNamespace: types.StringNull(),
+		MetadataTimeout:   types.Int64Null(),
+		DNSZonesCount:     types.Int64Unknown(),
+		ZonesSyncedAt:     types.StringUnknown(),
+		CreatedAt:         types.StringUnknown(),
+		UpdatedAt:         types.StringUnknown(),
+	}
+	plan := tfsdk.Plan{Schema: schemaResp.Schema}
+	if diags := plan.Set(ctx, planModel); diags.HasError() {
+		t.Fatalf("plan: %v", diags.Errors())
+	}
+	resp := &fwresource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
+	res.Create(ctx, fwresource.CreateRequest{Plan: plan}, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected unresolved base URL to fail during apply")
+	}
+	if got := resp.Diagnostics.Errors()[0].Summary(); got != "Missing secret-manager URL" {
+		t.Fatalf("diagnostic summary = %q", got)
+	}
+	if got := apiRequests.Load(); got != 0 {
+		t.Fatalf("API request count = %d, want 0", got)
+	}
+}

@@ -15,6 +15,37 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
+func TestProjectConfigLinkResource_PlanAllowsUnknownGitRepository(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(http.NotFoundHandler(), "4.8.0-rc.1"))
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "coolify_integration_token" "source" {
+  name                 = "source"
+  integration_provider = "cloudflare"
+  token                = "cf-token"
+}
+
+resource "coolify_project_config_link" "test" {
+  project       = "demo"
+  environment   = "production"
+  mode          = "git"
+  repository    = "https://example.com/${coolify_integration_token.source.uuid}.git"
+  branch        = "main"
+  source_type   = "public"
+  server_uuid   = "11111111-1111-4111-8111-111111111111"
+}
+`,
+		}},
+	})
+}
+
 func TestProjectConfigLinkResource_APIMode(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

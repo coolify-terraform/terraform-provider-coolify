@@ -27,7 +27,7 @@ func validateIntegrationToken(cfg integrationTokenModel, diags *diag.Diagnostics
 		diags.AddAttributeError(path.Root("token"), "Invalid Doppler token", "Doppler integration tokens must start with dp.st. or dp.sa.")
 	}
 	if provider == "infisical" || provider == "vault" {
-		requireBaseURL(cfg, diags)
+		requireBaseURL(cfg, true, diags)
 	}
 	if provider == "infisical" {
 		validateInfisicalClientID(cfg.Provider, cfg.MetadataClientID, true, diags)
@@ -71,7 +71,14 @@ func rejectMetadata(cfg integrationTokenModel, diags *diag.Diagnostics) {
 	}
 }
 
-func requireBaseURL(cfg integrationTokenModel, diags *diag.Diagnostics) {
+func requireBaseURL(cfg integrationTokenModel, allowUnknown bool, diags *diag.Diagnostics) {
+	if diags == nil {
+		return
+	}
+	// A reference is unknown during plan. Reject it only on apply.
+	if allowUnknown && cfg.MetadataBaseURL.IsUnknown() {
+		return
+	}
 	if cfg.MetadataBaseURL.IsNull() || cfg.MetadataBaseURL.IsUnknown() || cfg.MetadataBaseURL.ValueString() == "" {
 		diags.AddAttributeError(path.Root("metadata_base_url"), "Missing secret-manager URL", "Infisical and Vault integration tokens require metadata_base_url.")
 	}
