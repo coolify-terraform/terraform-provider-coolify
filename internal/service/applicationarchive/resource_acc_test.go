@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -22,9 +21,7 @@ func TestAccApplicationArchiveResource(t *testing.T) {
 	dir := t.TempDir()
 	archivePath := filepath.Join(dir, "site.tar.gz")
 	writeArchive(t, archivePath)
-	// Create the application without an upload. Uploading on create asks
-	// Coolify to queue a deployment in the same request, and that request
-	// returned HTTP 500 on the preview used by CI.
+	// An upload on create queues the deployment in that same request.
 	created := acctest.ConfigProviderBlock() + fmt.Sprintf(`
 resource "coolify_project" "test" { name = %q }
 resource "coolify_application_archive" "test" {
@@ -49,15 +46,6 @@ resource "coolify_application_archive_deploy" "test" {
 `, archivePath),
 			Check: resource.TestCheckResourceAttrSet("coolify_application_archive_deploy.test", "deployment_uuid"),
 		}},
-		// Coolify preview returns HTTP 500 after the upload is accepted (#1118).
-		// A 201 still has to set deployment_uuid. Do not ExpectError the 500:
-		// that fails the day the API succeeds.
-		ErrorCheck: func(err error) error {
-			if err != nil && strings.Contains(err.Error(), "deploying static archive") && strings.Contains(err.Error(), "got 500") {
-				t.Skip("Coolify preview returns HTTP 500 from POST /applications/{uuid}/archive (#1118)")
-			}
-			return err
-		},
 	})
 }
 

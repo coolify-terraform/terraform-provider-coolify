@@ -98,6 +98,9 @@ chmod 700 ~/.ssh && chmod 600 ~/.ssh/authorized_keys
 # Set SSH directory ownership for the Coolify container user (UID 9999)
 sudo chown -R 9999 "$COOLIFY_DATA_DIR/ssh"
 sudo chmod -R 700 "$COOLIFY_DATA_DIR/ssh"
+# Archive publish writes this mount as uid 9999. install.sh uses 9999:root mode 700.
+sudo chown 9999:root "$COOLIFY_DATA_DIR/applications"
+sudo chmod 700 "$COOLIFY_DATA_DIR/applications"
 
 # Create Docker network and start
 docker network create --attachable coolify

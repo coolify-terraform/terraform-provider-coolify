@@ -129,6 +129,10 @@ step_prepare() {
   printf 'services:\n  coolify:\n    extra_hosts:\n      - "host.docker.internal:host-gateway"\n    environment:\n      - API_RATE_LIMIT=10000\n' \
     > docker-compose.override.yml
   sudo chown -R 9999:9999 "$COOLIFY_DATA_DIR/ssh"
+  # PHP in the Coolify image is uid 9999. install.sh creates this mount as
+  # 9999:root mode 700. A runner-owned directory makes archive publish return HTTP 500.
+  sudo chown 9999:root "$COOLIFY_DATA_DIR/applications"
+  sudo chmod 700 "$COOLIFY_DATA_DIR/applications"
   docker network create --attachable coolify >/dev/null 2>&1 || true
   log "OK: prepare complete"
 }
