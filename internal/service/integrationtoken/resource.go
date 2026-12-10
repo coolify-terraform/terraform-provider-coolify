@@ -176,6 +176,7 @@ func (r *integrationTokenResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 	validateInfisicalClientID(plan.Provider, plan.MetadataClientID, false, &resp.Diagnostics)
+	requireBaseURL(plan, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -226,6 +227,7 @@ func (r *integrationTokenResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 	validateInfisicalClientID(plan.Provider, plan.MetadataClientID, false, &resp.Diagnostics)
+	requireBaseURL(plan, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}

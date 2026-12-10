@@ -99,19 +99,33 @@ func (r *linkRes) Configure(_ context.Context, req resource.ConfigureRequest, re
 func (r *linkRes) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var cfg linkModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() || cfg.Mode.IsUnknown() || cfg.Mode.IsNull() || cfg.Mode.ValueString() != "git" {
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	requireKnown(&resp.Diagnostics, cfg.Repository, "repository")
-	requireKnown(&resp.Diagnostics, cfg.Branch, "branch")
-	requireKnown(&resp.Diagnostics, cfg.SourceType, "source_type")
-	requireKnown(&resp.Diagnostics, cfg.ServerUUID, "server_uuid")
+	validateGitLink(cfg, true, &resp.Diagnostics)
+}
+
+func validateGitLink(cfg linkModel, allowUnknown bool, diags *diag.Diagnostics) {
+	if cfg.Mode.IsUnknown() || cfg.Mode.IsNull() || cfg.Mode.ValueString() != "git" {
+		return
+	}
+	requireKnown(diags, cfg.Repository, "repository", allowUnknown)
+	requireKnown(diags, cfg.Branch, "branch", allowUnknown)
+	requireKnown(diags, cfg.SourceType, "source_type", allowUnknown)
+	requireKnown(diags, cfg.ServerUUID, "server_uuid", allowUnknown)
 	if !cfg.SourceType.IsUnknown() && !cfg.SourceType.IsNull() && cfg.SourceType.ValueString() != "public" {
-		requireKnown(&resp.Diagnostics, cfg.SourceUUID, "source_uuid")
+		requireKnown(diags, cfg.SourceUUID, "source_uuid", allowUnknown)
 	}
 }
 
-func requireKnown(diags *diag.Diagnostics, v types.String, name string) {
+func requireKnown(diags *diag.Diagnostics, v types.String, name string, allowUnknown bool) {
+	if diags == nil {
+		return
+	}
+	// A reference is unknown during plan. Reject it only on apply.
+	if allowUnknown && v.IsUnknown() {
+		return
+	}
 	if v.IsNull() || v.IsUnknown() || v.ValueString() == "" {
 		diags.AddAttributeError(path.Root(name), "Missing git field", name+" is required when mode is git.")
 	}
@@ -120,6 +134,10 @@ func requireKnown(diags *diag.Diagnostics, v types.String, name string) {
 func (r *linkRes) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan linkModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateGitLink(plan, false, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
