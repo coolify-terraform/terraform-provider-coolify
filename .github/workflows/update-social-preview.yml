@@ -45,10 +45,12 @@ jobs:
       - name: Count stats from source code
         id: stats
         run: |
-          RESOURCES=$(grep -rl 'func New.*Resource()' internal/service/ --include='*.go' \
-            | grep -v data_source | sort -u | wc -l | tr -d ' ')
-          DATASOURCES=$(grep -rl 'func New.*DataSource()' internal/service/ --include='*.go' \
-            | sort -u | wc -l | tr -d ' ')
+          # Count constructors, not files. projectconfig/actions.go declares
+          # several resources, and two data-source files declare several each.
+          RESOURCES=$(grep -R -n -E '^func New[[:alnum:]]*Resource\(\)' internal/service --include='*.go' \
+            | grep -v '_test.go:' | grep -v 'data_source' | wc -l | tr -d ' ')
+          DATASOURCES=$(grep -R -n -E '^func New[[:alnum:]]*DataSource\(\)' internal/service --include='*.go' \
+            | grep -v '_test.go:' | wc -l | tr -d ' ')
           RAW_TESTS=$(grep -rc 'func Test' --include='*_test.go' . \
             | awk -F: '{s+=$2}END{print s}')
           TESTS=$(python3 -c "print((${RAW_TESTS}//50)*50)")
