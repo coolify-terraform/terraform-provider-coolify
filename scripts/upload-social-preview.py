@@ -7,7 +7,9 @@ web UI via Chrome Remote Debugging (CDP).
 The file-attachment widget is: POST /upload/policies/repository-images,
 POST the file to S3, then PUT /upload/repository-images/{id}. That PUT
 is the confirm. Leaving the settings page before it returns 200 aborts
-the blob. A new og:image URL is not proof the public PNG exists.
+the blob. If the PUT does not return within 20 seconds, a public
+repository image whose bytes match the local file is still success.
+A new og:image URL is not proof the public PNG exists.
 
 Requires:
   - Chrome running with --remote-debugging-port=9222
@@ -20,9 +22,13 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
 import sys
 import threading
+import urllib.error
+import urllib.request
 from typing import Any
 
 REPO = "coolify-terraform/terraform-provider-coolify"
@@ -56,6 +62,62 @@ def is_confirm_response(method: str, url: str, status: int) -> bool:
 def public_preview_ok(status: int, content_type: str) -> bool:
     """True when the public repository-images URL actually serves an image."""
     return status == 200 and "image/" in (content_type or "")
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_sha256(path: str) -> str:
+    with open(path, "rb") as handle:
+        return sha256_bytes(handle.read())
+
+
+def public_image_matches(local_sha: str, status: int, content_type: str, body: bytes) -> bool:
+    """True when the public response is an image with the local file's SHA-256."""
+    if not public_preview_ok(status, content_type):
+        return False
+    return sha256_bytes(body) == local_sha
+
+
+def upload_succeeded(put_confirmed: bool, public_match: bool) -> bool:
+    """PUT 200 is success. A matching public image is success when that PUT is late."""
+    return put_confirmed or public_match
+
+
+_IMG_SRC = re.compile(
+    r"""<img\b[^>]*\ssrc=["']([^"']*repository-images[^"']*)["']""",
+    re.IGNORECASE,
+)
+_OG_PROPERTY_FIRST = re.compile(
+    r"""<meta\b[^>]*\bproperty=["']og:image["'][^>]*\bcontent=["']([^"']*repository-images[^"']*)["']""",
+    re.IGNORECASE,
+)
+_OG_CONTENT_FIRST = re.compile(
+    r"""<meta\b[^>]*\bcontent=["']([^"']*repository-images[^"']*)["'][^>]*\bproperty=["']og:image["']""",
+    re.IGNORECASE,
+)
+
+
+def repository_image_url(html: str) -> str:
+    """Prefer the social-preview img. Fall back to an og:image on repository-images."""
+    if not html:
+        return ""
+    image = _IMG_SRC.search(html)
+    if image:
+        return image.group(1)
+    for pattern in (_OG_PROPERTY_FIRST, _OG_CONTENT_FIRST):
+        found = pattern.search(html)
+        if found:
+            return found.group(1)
+    return ""
+
+
+def http_get(url: str) -> tuple[int, str, bytes]:
+    request = urllib.request.Request(url, headers={"User-Agent": "terraform-provider-coolify"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        content_type = response.headers.get("Content-Type", "")
+        return response.status, content_type, response.read()
 
 
 def extract_confirm_href(payload: dict[str, Any] | None) -> str:
@@ -140,17 +202,31 @@ def main() -> None:
             print("DO: file selected; waiting for PUT /upload/repository-images/")
 
             if not done.wait(20):
+                matched = False
+                url = repository_image_url(page.content())
+                if url:
+                    try:
+                        status, content_type, body = http_get(url)
+                        matched = public_image_matches(
+                            file_sha256(image), status, content_type, body
+                        )
+                    except (OSError, urllib.error.URLError) as exc:
+                        print(f"FAIL: public image GET {url}: {exc}", file=sys.stderr)
+                        sys.exit(1)
+                if not upload_succeeded(False, matched):
+                    print(
+                        "FAIL: confirm PUT /upload/repository-images/ did not return 200"
+                        " and the public image does not match the local file",
+                        file=sys.stderr,
+                    )
+                    sys.exit(1)
+                print(f"OK: public image matches local file url={url}")
+            else:
+                print(f"OK: confirm 200 href={confirmed['href']}")
                 print(
-                    "FAIL: confirm PUT /upload/repository-images/ did not return 200",
-                    file=sys.stderr,
+                    "NEXT: GET the href; success is image/* 200, "
+                    "not merely a repository-images og:image URL"
                 )
-                sys.exit(1)
-
-            print(f"OK: confirm 200 href={confirmed['href']}")
-            print(
-                "NEXT: GET the href; success is image/* 200, "
-                "not merely a repository-images og:image URL"
-            )
         finally:
             page.close()
             browser.close()
