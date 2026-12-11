@@ -67,7 +67,8 @@ func (r *environmentVariableResource) Metadata(_ context.Context, req resource.M
 
 func (r *environmentVariableResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an environment variable on a Coolify application, service, or database.\n\n" +
+		MarkdownDescription: "Manages an environment variable on a Coolify application, service, or database. " +
+			"On create, if Coolify has already created the same key on the selected parent (for example, from a Docker Compose service), the provider adopts and reconciles that variable.\n\n" +
 			"~> **Note:** Each instance requires a List API call to read because the Coolify API does not " +
 			"provide a singular GET endpoint for environment variables. Large numbers of these resources " +
 			"on a single parent resource may cause slower plan/apply times due to this API limitation.\n\n" +
@@ -549,18 +550,101 @@ func (r *environmentVariableResource) Create(ctx context.Context, req resource.C
 	opts := writeOptsFromPlan(ctx, parentType, &plan, false)
 
 	createResp, err := r.client.CreateEnvVar(ctx, parentType, parentUUID, ev, opts)
+	adopted := false
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating environment variable", fmt.Sprintf("env var %s: %s", plan.Key.ValueString(), err))
-		return
+		createErr := err
+		var reconcileErr error
+		adopted, reconcileErr = r.adoptExistingEnvVar(ctx, parentType, parentUUID, &plan, createErr)
+		if reconcileErr != nil {
+			resp.Diagnostics.AddError("Error reconciling existing environment variable", fmt.Sprintf("%s %s env var %s: %s", parentLabel(parentType), parentUUID, plan.Key.ValueString(), reconcileErr))
+			return
+		}
+		if !adopted {
+			resp.Diagnostics.AddError("Error creating environment variable", fmt.Sprintf("env var %s: %s", plan.Key.ValueString(), createErr))
+			return
+		}
+	} else {
+		plan.UUID = types.StringValue(createResp.UUID)
 	}
 
-	plan.UUID = types.StringValue(createResp.UUID)
-	// Known plan values are preserved; null/unknown get Coolify defaults.
-	applyCreateDefaults(parentType, &plan)
-	plan.IsPreview = types.BoolValue(isPreview)
+	if !adopted {
+		// Known plan values are preserved; null/unknown get Coolify defaults.
+		applyCreateDefaults(parentType, &plan)
+		plan.IsPreview = types.BoolValue(isPreview)
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Debug(ctx, "created resource", map[string]interface{}{"resource_type": "coolify_environment_variable", "uuid": plan.UUID.ValueString()})
+}
+
+func (r *environmentVariableResource) adoptExistingEnvVar(ctx context.Context, parentType, parentUUID string, plan *environmentVariableResourceModel, createErr error) (bool, error) {
+	if !client.IsConflict(createErr) || !client.APIMessageContains(createErr, "Environment variable already exists") {
+		return false, nil
+	}
+
+	envVars, err := r.client.ListEnvVars(ctx, parentType, parentUUID)
+	if err != nil {
+		return true, fmt.Errorf("listing existing variables: %w", err)
+	}
+
+	isPreview := !plan.IsPreview.IsNull() && !plan.IsPreview.IsUnknown() && plan.IsPreview.ValueBool()
+	var existing *client.EnvironmentVariable
+	for i := range envVars {
+		if envVars[i].Key == plan.Key.ValueString() && envVars[i].IsPreview == isPreview && envVars[i].UUID != "" {
+			existing = &envVars[i]
+			break
+		}
+	}
+	if existing == nil {
+		return false, nil
+	}
+
+	applyCreateDefaults(parentType, plan)
+	if !envVarMatchesPlan(ctx, parentType, *existing, plan) {
+		written := client.EnvironmentVariable{
+			Key:       plan.Key.ValueString(),
+			Value:     plan.Value.ValueString(),
+			IsPreview: isPreview,
+		}
+		if err := r.client.UpdateEnvVar(ctx, parentType, parentUUID, written, writeOptsFromPlan(ctx, parentType, plan, true)); err != nil {
+			return true, fmt.Errorf("updating existing variable %s: %w", existing.UUID, err)
+		}
+
+		envVars, err = r.client.ListEnvVars(ctx, parentType, parentUUID)
+		if err != nil {
+			return true, fmt.Errorf("reading reconciled variable: %w", err)
+		}
+		updated, found := client.FindEnvVarByUUID(envVars, existing.UUID)
+		if !found {
+			return true, fmt.Errorf("variable %s disappeared after update", plan.Key.ValueString())
+		}
+		existing = &updated
+	}
+
+	plan.UUID = types.StringValue(existing.UUID)
+	flattenEnvToModel(ctx, parentType, *existing, plan)
+	return true, nil
+}
+
+func envVarMatchesPlan(ctx context.Context, parentType string, existing client.EnvironmentVariable, plan *environmentVariableResourceModel) bool {
+	if existing.Value != plan.Value.ValueString() ||
+		existing.IsPreview != plan.IsPreview.ValueBool() ||
+		existing.IsLiteral != plan.IsLiteral.ValueBool() ||
+		existing.IsMultiline != plan.IsMultiline.ValueBool() ||
+		existing.IsShownOnce != plan.IsShownOnce.ValueBool() ||
+		existing.Comment != plan.Comment.ValueString() {
+		return false
+	}
+	if parentType == "applications" {
+		if existing.IsBuild != plan.IsBuild.ValueBool() || existing.IsRuntime != plan.IsRuntime.ValueBool() {
+			return false
+		}
+		if !plan.ComposeServices.IsNull() && !plan.ComposeServices.IsUnknown() &&
+			!sameComposeServiceSet(ctx, plan.ComposeServices, existing.ComposeServices) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *environmentVariableResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

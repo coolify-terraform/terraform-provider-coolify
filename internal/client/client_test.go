@@ -1160,6 +1160,46 @@ func TestClient_ListEnvVars_Application(t *testing.T) {
 	assert.True(t, vars[1].IsBuild)
 }
 
+func TestClient_CreateEnvVar_ConflictInvalidatesListCache(t *testing.T) {
+	t.Parallel()
+	var listCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			n := listCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			if n == 1 {
+				_ = json.NewEncoder(w).Encode([]EnvironmentVariable{})
+				return
+			}
+			_ = json.NewEncoder(w).Encode([]EnvironmentVariable{
+				{UUID: "env-existing", Key: "DATABASE_URL", Value: "{{vault.database-url}}"},
+			})
+		case http.MethodPost:
+			http.Error(w, `{"message":"Environment variable already exists. Use PATCH request to update it."}`, http.StatusConflict)
+		default:
+			http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	_, err := c.ListEnvVars(context.Background(), "services", "service-1")
+	require.NoError(t, err)
+
+	_, err = c.CreateEnvVar(context.Background(), "services", "service-1", EnvironmentVariable{
+		Key: "DATABASE_URL", Value: "{{vault.database-url}}",
+	}, nil)
+	require.Error(t, err)
+	assert.True(t, IsConflict(err))
+
+	vars, err := c.ListEnvVars(context.Background(), "services", "service-1")
+	require.NoError(t, err)
+	require.Len(t, vars, 1)
+	assert.Equal(t, "env-existing", vars[0].UUID)
+	assert.Equal(t, int32(2), listCalls.Load(), "the post-conflict list must bypass stale cache")
+}
+
 func TestClient_PreferNonPreviewEnvVarsByKey(t *testing.T) {
 	t.Parallel()
 	vars := PreferNonPreviewEnvVarsByKey([]EnvironmentVariable{

@@ -3,14 +3,14 @@
 page_title: "coolify_environment_variable Resource - coolify"
 subcategory: ""
 description: |-
-  Manages an environment variable on a Coolify application, service, or database.
+  Manages an environment variable on a Coolify application, service, or database. On create, if Coolify has already created the same key on the selected parent (for example, from a Docker Compose service), the provider adopts and reconciles that variable.
   ~> Note: Each instance requires a List API call to read because the Coolify API does not provide a singular GET endpoint for environment variables. Large numbers of these resources on a single parent resource may cause slower plan/apply times due to this API limitation.
   is_build and is_runtime are application-only (Coolify is_buildtime / is_runtime). is_literal, is_multiline, and comment are supported for applications, services, and databases. compose_services and copy_value_to_preview require Coolify >= v4.8.0 and an application.
 ---
 
 # coolify_environment_variable (Resource)
 
-Manages an environment variable on a Coolify application, service, or database.
+Manages an environment variable on a Coolify application, service, or database. On create, if Coolify has already created the same key on the selected parent (for example, from a Docker Compose service), the provider adopts and reconciles that variable.
 
 ~> **Note:** Each instance requires a List API call to read because the Coolify API does not provide a singular GET endpoint for environment variables. Large numbers of these resources on a single parent resource may cause slower plan/apply times due to this API limitation.
 

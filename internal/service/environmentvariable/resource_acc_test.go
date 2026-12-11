@@ -215,6 +215,36 @@ func TestAccEnvironmentVariableResource_ServiceCRUD(t *testing.T) {
 	})
 }
 
+func TestAccEnvironmentVariableResource_ServiceComposeSeeded(t *testing.T) {
+	t.Parallel()
+	acctest.AccTestSkipIfNoTFAcc(t)
+	acctest.TestAccPreCheck(t)
+	serverUUID := acctest.AccTestServerUUID(t)
+	name := acctest.RandomWithPrefix("tf-acc-envvar-compose")
+	config := testAccEnvVarComposeServiceConfig(name, serverUUID, "terraform-managed-value")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		CheckDestroy:             acctest.AccCheckNestedDestroy("coolify_environment_variable", "service_uuid", "/api/v1/services/%s/envs"),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet("coolify_service.test", "uuid"),
+					resource.TestCheckResourceAttrSet("coolify_environment_variable.test", "uuid"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "key", "TF_COMPOSE_SEEDED_VAR"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "value", "terraform-managed-value"),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // ---------------------------------------------------------------------------
 // TestAccEnvironmentVariableSingularDataSource
 // ---------------------------------------------------------------------------
@@ -310,6 +340,34 @@ resource "coolify_service" "test" {
 resource "coolify_environment_variable" "test" {
   service_uuid = coolify_service.test.uuid
   key          = "SVC_TEST_VAR"
+  value        = %[3]q
+}
+`, name, serverUUID, value)
+}
+
+func testAccEnvVarComposeServiceConfig(name, serverUUID, value string) string {
+	return acctest.ConfigProviderBlock() + fmt.Sprintf(`
+resource "coolify_project" "test" {
+  name = %[1]q
+}
+
+resource "coolify_service" "test" {
+  name               = %[1]q
+  project_uuid       = coolify_project.test.uuid
+  server_uuid        = %[2]q
+  instant_deploy     = false
+  docker_compose_raw = <<-EOT
+services:
+  app:
+    image: nginx:alpine
+    environment:
+      TF_COMPOSE_SEEDED_VAR: compose-seeded-value
+EOT
+}
+
+resource "coolify_environment_variable" "test" {
+  service_uuid = coolify_service.test.uuid
+  key          = "TF_COMPOSE_SEEDED_VAR"
   value        = %[3]q
 }
 `, name, serverUUID, value)

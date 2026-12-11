@@ -182,6 +182,9 @@ func (c *Client) CreateEnvVar(ctx context.Context, parentType, parentUUID string
 	var r CreateEnvVarResponse
 	path := envPath(parentType, parentUUID)
 	if err := c.doWithStatus(ctx, http.MethodPost, path, input, &r, http.StatusCreated); err != nil {
+		if IsConflict(err) {
+			c.listCache.invalidate(path)
+		}
 		return nil, fmt.Errorf("creating %s env var %s: %w", parentType, parentUUID, err)
 	}
 	c.listCache.invalidate(path)

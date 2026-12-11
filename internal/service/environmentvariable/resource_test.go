@@ -1614,6 +1614,177 @@ func TestEnvironmentVariableResource_CreateAPIError(t *testing.T) {
 	})
 }
 
+func TestEnvironmentVariableResource_CreateAdoptsExistingVariable(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		status      int
+		message     string
+		wantPatches int
+		expectError bool
+		seedDiffers bool
+	}{
+		{
+			name:        "reconciles seeded value and flags",
+			status:      http.StatusConflict,
+			message:     "Environment variable already exists. Use PATCH request to update it.",
+			wantPatches: 1,
+			seedDiffers: true,
+		},
+		{
+			name:        "no-op when seeded variable matches",
+			status:      http.StatusConflict,
+			message:     "Environment variable already exists. Use PATCH request to update it.",
+			wantPatches: 0,
+		},
+		{
+			name:        "unrelated conflict still fails",
+			status:      http.StatusConflict,
+			message:     "Another resource conflicts.",
+			expectError: true,
+		},
+		{
+			name:        "API error still fails",
+			status:      http.StatusUnprocessableEntity,
+			message:     "validation failed",
+			expectError: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			const parentUUID = "ffff0001-0001-4000-8000-000000000001"
+			const envUUID = "eeee0001-0001-4000-8000-000000000001"
+			mu := sync.Mutex{}
+			row := client.EnvironmentVariable{
+				UUID:        envUUID,
+				Key:         "DATABASE_URL",
+				Value:       "{{vault.database-url}}",
+				IsShownOnce: true,
+				IsLiteral:   true,
+				IsMultiline: true,
+				Comment:     "managed",
+			}
+			if tc.seedDiffers {
+				row.Value = "old-value"
+				row.IsShownOnce = false
+				row.IsLiteral = false
+				row.IsMultiline = false
+				row.Comment = "seeded by compose"
+			}
+			posts, patches, lists := 0, 0, 0
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /api/v1/services/{uuid}/envs", func(w http.ResponseWriter, _ *http.Request) {
+				mu.Lock()
+				posts++
+				mu.Unlock()
+				http.Error(w, fmt.Sprintf(`{"message":%q}`, tc.message), tc.status)
+			})
+			mux.HandleFunc("GET /api/v1/services/{uuid}/envs", func(w http.ResponseWriter, _ *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				lists++
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode([]client.EnvironmentVariable{row})
+			})
+			mux.HandleFunc("PATCH /api/v1/services/{uuid}/envs", func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Key         string  `json:"key"`
+					Value       string  `json:"value"`
+					IsLiteral   *bool   `json:"is_literal"`
+					IsMultiline *bool   `json:"is_multiline"`
+					IsShownOnce *bool   `json:"is_shown_once"`
+					Comment     *string `json:"comment"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("decode PATCH body: %v", err)
+					http.Error(w, "invalid body", http.StatusBadRequest)
+					return
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if body.Key != row.Key {
+					t.Errorf("PATCH key = %q, want %q", body.Key, row.Key)
+				}
+				patches++
+				row.Value = body.Value
+				if body.IsLiteral != nil {
+					row.IsLiteral = *body.IsLiteral
+				}
+				if body.IsMultiline != nil {
+					row.IsMultiline = *body.IsMultiline
+				}
+				if body.IsShownOnce != nil {
+					row.IsShownOnce = *body.IsShownOnce
+				}
+				if body.Comment != nil {
+					row.Comment = *body.Comment
+				}
+				w.WriteHeader(http.StatusOK)
+			})
+			mux.HandleFunc("DELETE /api/v1/services/{uuid}/envs/{envUUID}", func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})
+			srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+			defer srv.Close()
+
+			config := testEnvVarResourceConfig(srv.URL, fmt.Sprintf(`
+				service_uuid = %q
+				key          = "DATABASE_URL"
+				value        = "{{vault.database-url}}"
+				is_literal   = true
+				is_multiline = true
+				is_shown_once = true
+				comment      = "managed"
+			`, parentUUID))
+			firstStep := resource.TestStep{Config: config}
+			if tc.expectError {
+				firstStep.ExpectError = regexp.MustCompile(`Error creating environment variable`)
+			} else {
+				firstStep.Check = resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "uuid", envUUID),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "value", "{{vault.database-url}}"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "is_literal", "true"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "is_multiline", "true"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "is_shown_once", "true"),
+					resource.TestCheckResourceAttr("coolify_environment_variable.test", "comment", "managed"),
+					func(_ *terraform.State) error {
+						mu.Lock()
+						defer mu.Unlock()
+						if posts != 1 || patches != tc.wantPatches {
+							return fmt.Errorf("posts=%d patches=%d, want 1/%d", posts, patches, tc.wantPatches)
+						}
+						if tc.wantPatches == 0 && row.Value != "{{vault.database-url}}" {
+							return fmt.Errorf("seeded value changed unexpectedly: %q", row.Value)
+						}
+						return nil
+					},
+				)
+			}
+			steps := []resource.TestStep{firstStep}
+			if !tc.expectError {
+				steps = append(steps, resource.TestStep{
+					Config:             config,
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: false,
+				})
+			}
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+				Steps:                    steps,
+			})
+			if !tc.expectError {
+				mu.Lock()
+				defer mu.Unlock()
+				if lists < 1 {
+					t.Errorf("GET list calls = %d, want at least one", lists)
+				}
+			}
+		})
+	}
+}
+
 func TestEnvironmentVariableResource_ShownOnceFalseRejected(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
