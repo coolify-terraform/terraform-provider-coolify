@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.38](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.37...v0.1.38) (2026-12-10)
+
+
+### Bug Fixes
+
+* allow unknown plan values for required strings ([#1149](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1149)) ([5c81305](https://github.com/coolify-terraform/terraform-provider-coolify/commit/5c81305d50feae75505b3967aaece85fec9df0c9))
+* **client:** retry static archive create when destination_uuid is omitted ([#1142](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1142)) ([9a0613d](https://github.com/coolify-terraform/terraform-provider-coolify/commit/9a0613df5c4581cb50286bb2779efd9a7d0ca270)), closes [#1141](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1141)
+* count social preview constructors and honor PYTHON= ([#1148](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1148)) ([d22f05d](https://github.com/coolify-terraform/terraform-provider-coolify/commit/d22f05d8e09bfea4c8ae2f7bbee71f25f49d962f))
+* **integrationtoken:** defer unknown Infisical client ID validation for planning ([48064a3](https://github.com/coolify-terraform/terraform-provider-coolify/commit/48064a3b5419d62828bb079dcbbebbdf71fac301))
+
 ## [0.1.37](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.36...v0.1.37) (2026-11-30)
 
 
