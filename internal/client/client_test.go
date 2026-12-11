@@ -1200,6 +1200,33 @@ func TestClient_CreateEnvVar_ConflictInvalidatesListCache(t *testing.T) {
 	assert.Equal(t, int32(2), listCalls.Load(), "the post-conflict list must bypass stale cache")
 }
 
+func TestClient_ListEnvVars_NullValueAndComment(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "unexpected method", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"uuid":"env-null","key":"DATABASE_URL","value":null,"comment":null,"is_preview":false},
+			{"uuid":"env-set","key":"APP_KEY","value":"kept","comment":"note","is_preview":false}
+		]`))
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	vars, err := c.ListEnvVars(context.Background(), "services", "service-1")
+	require.NoError(t, err)
+	require.Len(t, vars, 2)
+	assert.Equal(t, "env-null", vars[0].UUID)
+	assert.Equal(t, "DATABASE_URL", vars[0].Key)
+	assert.Equal(t, "", vars[0].Value)
+	assert.Equal(t, "", vars[0].Comment)
+	assert.Equal(t, "kept", vars[1].Value)
+	assert.Equal(t, "note", vars[1].Comment)
+}
+
 func TestClient_PreferNonPreviewEnvVarsByKey(t *testing.T) {
 	t.Parallel()
 	vars := PreferNonPreviewEnvVarsByKey([]EnvironmentVariable{
