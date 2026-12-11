@@ -318,6 +318,24 @@ class TestSameTreeCI(unittest.TestCase):
         self.assertIsNone(run)
 
 
+class TestCommitSha(unittest.TestCase):
+    def test_short_sha_expands_to_full(self):
+        full = rc.git_sha("HEAD")
+        self.assertEqual(len(full), 40)
+        self.assertEqual(rc.commit_sha_for_lookup(full[:12]), full)
+
+    def test_main_expands_before_gh_lookup(self):
+        source = Path(rc.__file__).read_text(encoding="utf-8")
+        self.assertNotIn('sha = args.sha or git_sha("origin/main")', source)
+        self.assertIn('commit_sha_for_lookup(args.sha or "origin/main")', source)
+
+    def test_non_sha_is_rejected(self):
+        with self.assertRaises(ValueError):
+            rc.require_full_sha("abc")
+        with self.assertRaises(ValueError):
+            rc.require_full_sha("g" * 40)
+
+
 class TestSlots(unittest.TestCase):
     def test_latest_failure_wins_over_older_success(self):
         jobs = [

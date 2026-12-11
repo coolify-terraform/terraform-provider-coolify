@@ -20,6 +20,9 @@ Usage:
     python3 scripts/release-check.py
     python3 scripts/release-check.py --sha <commit>
     python3 scripts/release-check.py --rerun-once
+
+--sha may be a short prefix. It is expanded with git rev-parse.
+gh run list --commit returns no runs for a short prefix.
 """
 
 from __future__ import annotations
@@ -53,6 +56,19 @@ _OPEN_RUN = ("queued", "in_progress", "waiting", "pending")
 
 def git_sha(ref: str) -> str:
     return subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
+
+
+def require_full_sha(resolved: str) -> str:
+    """Reject anything gh run list --commit will not match."""
+    sha = resolved.strip().lower()
+    if len(sha) != 40 or any(char not in "0123456789abcdef" for char in sha):
+        raise ValueError(f"not a full SHA: {resolved!r}")
+    return sha
+
+
+def commit_sha_for_lookup(ref: str) -> str:
+    """Return the 40-character SHA. gh run list --commit ignores a short prefix."""
+    return require_full_sha(git_sha(ref))
 
 
 def gh_json(args: list[str]) -> object:
@@ -423,11 +439,11 @@ def main() -> int:
         help="If a nightly failure is only status 429 or a version deadline, dispatch one rerun of that slot on this SHA and stop",
     )
     args = parser.parse_args()
-    sha = args.sha or git_sha("origin/main")
 
     try:
+        sha = commit_sha_for_lookup(args.sha or "origin/main")
         ci_status, slot_state, slotted, lines = collect(sha)
-    except (subprocess.CalledProcessError, OSError) as exc:
+    except (subprocess.CalledProcessError, OSError, ValueError) as exc:
         print(f"release-check: {exc}", file=sys.stderr)
         return 1
 
