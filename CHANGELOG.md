@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.39](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.38...v0.1.39) (2026-12-12)
+
+
+### Bug Fixes
+
+* adopt environment variables Coolify already seeded ([#1152](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1152)) ([29e56c2](https://github.com/coolify-terraform/terraform-provider-coolify/commit/29e56c2b7345f5cf18f67245f9080a60df594b9a))
+* expand short release SHAs and match the public social image ([#1150](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1150)) ([8fe9b4c](https://github.com/coolify-terraform/terraform-provider-coolify/commit/8fe9b4c19464596075025f8a06546d5dc347e25a))
+
 ## [0.1.38](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.37...v0.1.38) (2026-12-10)
 
 
