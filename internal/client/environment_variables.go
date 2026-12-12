@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -24,6 +25,47 @@ type EnvironmentVariable struct {
 	// ComposeServices is Coolify >= v4.8.0. Nil means the key was omitted.
 	// An empty list means every Compose service.
 	ComposeServices []string `json:"compose_services,omitempty"`
+}
+
+// UnmarshalJSON accepts a null value and a null comment. Compose parser
+// version 5 stores a referenced variable with both set to null, and
+// encoding/json rejects null for a Go string, which would fail the list
+// and stop adoption.
+func (e *EnvironmentVariable) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		UUID            string   `json:"uuid"`
+		Key             string   `json:"key"`
+		Value           *string  `json:"value"`
+		IsPreview       bool     `json:"is_preview"`
+		IsBuild         bool     `json:"is_buildtime"`
+		IsRuntime       bool     `json:"is_runtime"`
+		IsLiteral       bool     `json:"is_literal"`
+		IsMultiline     bool     `json:"is_multiline"`
+		IsShownOnce     bool     `json:"is_shown_once"`
+		Comment         *string  `json:"comment"`
+		ComposeServices []string `json:"compose_services"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*e = EnvironmentVariable{
+		UUID:            raw.UUID,
+		Key:             raw.Key,
+		IsPreview:       raw.IsPreview,
+		IsBuild:         raw.IsBuild,
+		IsRuntime:       raw.IsRuntime,
+		IsLiteral:       raw.IsLiteral,
+		IsMultiline:     raw.IsMultiline,
+		IsShownOnce:     raw.IsShownOnce,
+		ComposeServices: raw.ComposeServices,
+	}
+	if raw.Value != nil {
+		e.Value = *raw.Value
+	}
+	if raw.Comment != nil {
+		e.Comment = *raw.Comment
+	}
+	return nil
 }
 
 // EnvVarWriteOpts holds optional fields for create/update payloads.
@@ -182,6 +224,9 @@ func (c *Client) CreateEnvVar(ctx context.Context, parentType, parentUUID string
 	var r CreateEnvVarResponse
 	path := envPath(parentType, parentUUID)
 	if err := c.doWithStatus(ctx, http.MethodPost, path, input, &r, http.StatusCreated); err != nil {
+		if IsConflict(err) {
+			c.listCache.invalidate(path)
+		}
 		return nil, fmt.Errorf("creating %s env var %s: %w", parentType, parentUUID, err)
 	}
 	c.listCache.invalidate(path)
