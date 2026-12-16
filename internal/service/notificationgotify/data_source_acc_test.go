@@ -11,6 +11,7 @@ func TestAccGotifyNotificationDataSource(t *testing.T) {
 	acctest.AccTestSkipIfNoTFAcc(t)
 	acctest.AccTestSkipIfNoNotificationAPI(t)
 	acctest.AccTestSkipIfCoolifyBelow(t, "4.8.0")
+	acctest.AccTestSkipIfNoGotifyAPI(t)
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),

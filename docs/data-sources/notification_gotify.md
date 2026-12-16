@@ -3,12 +3,12 @@
 page_title: "coolify_notification_gotify Data Source - coolify"
 subcategory: ""
 description: |-
-  Reads the current team's Gotify notification settings. This is a team-scoped singleton (selected by the API token). The routes exist on Coolify next (preview 4.8.0-rc.1). Stable 4.7.11 returns 404. The provider rejects the read when the reported version is below 4.8.0.
+  Reads the current team's Gotify notification settings. This is a team-scoped singleton (selected by the API token). The routes exist on Coolify next. Stable 4.7.11 returns 404. A preview image can report 4.8.0-rc.1 before those routes are in the image, and that image also returns 404. The provider rejects the read when the reported version is below 4.8.0.
 ---
 
 # coolify_notification_gotify (Data Source)
 
-Reads the current team's Gotify notification settings. This is a team-scoped singleton (selected by the API token). The routes exist on Coolify next (preview `4.8.0-rc.1`). Stable 4.7.11 returns 404. The provider rejects the read when the reported version is below `4.8.0`.
+Reads the current team's Gotify notification settings. This is a team-scoped singleton (selected by the API token). The routes exist on Coolify next. Stable 4.7.11 returns 404. A preview image can report `4.8.0-rc.1` before those routes are in the image, and that image also returns 404. The provider rejects the read when the reported version is below `4.8.0`.
 
 ## Example Usage
 

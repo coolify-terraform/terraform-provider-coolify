@@ -46,7 +46,8 @@ func (d *gotifyDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads the current team's Gotify notification settings. " +
 			"This is a team-scoped singleton (selected by the API token). " +
-			"The routes exist on Coolify next (preview `4.8.0-rc.1`). Stable 4.7.11 returns 404. " +
+			"The routes exist on Coolify next. Stable 4.7.11 returns 404. " +
+			"A preview image can report `4.8.0-rc.1` before those routes are in the image, and that image also returns 404. " +
 			"The provider rejects the read when the reported version is below `4.8.0`.",
 		Attributes: notificationcommon.MergeDSAttrs(attrs, notificationcommon.EventDataSourceAttrs("Gotify")),
 	}

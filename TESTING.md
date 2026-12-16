@@ -402,7 +402,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_notification_telegram` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_slack` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_ntfy` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.8.0 |
-| `coolify_notification_gotify` | Yes | Yes | Yes | Yes | Team singleton. Preview / next (`4.8.0-rc.1`). Stable 4.7.11 skips |
+| `coolify_notification_gotify` | Yes | Yes | Yes | Yes | Team singleton. Skips below 4.8.0 and when GET /notifications/gotify is an unmatched 404 |
 | `coolify_notification_pushover` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_server` | Yes | Yes | Yes | Yes | RFC 5737 IP (192.0.2.1), not reachable |
@@ -463,7 +463,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_notification_telegram` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_ntfy` | Yes | Team singleton; Coolify >= v4.8.0 |
-| `coolify_notification_gotify` | Yes | Team singleton. Preview / next (`4.8.0-rc.1`). Stable 4.7.11 skips |
+| `coolify_notification_gotify` | Yes | Team singleton. Skips below 4.8.0 and when GET /notifications/gotify is an unmatched 404 |
 | `coolify_storage_backup_executions` | Yes | Skips on preview and on builds whose probe 404 is unmatched. Runs when the controller answers `Resource not found` for a fake parent |
 | `coolify_notification_pushover` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_gitlab_app` | Unit | Requires Coolify >= v4.3.0 |

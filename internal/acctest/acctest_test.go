@@ -237,6 +237,85 @@ func TestAccTestSkipIfNoVolumeBackupAPI_PlainNotFound(t *testing.T) {
 	}
 }
 
+func startGotifyProbe(t *testing.T, status int, body string) {
+	t.Helper()
+	resetAccTestCaches()
+	t.Cleanup(resetAccTestCaches)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/version", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": "4.8.0-rc.1"})
+	})
+	mux.HandleFunc("GET /api/v1/notifications/gotify", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	t.Setenv("COOLIFY_ENDPOINT", srv.URL)
+	t.Setenv("COOLIFY_TOKEN", "test-token")
+}
+
+func TestAccTestSkipIfNoGotifyAPI_Present(t *testing.T) {
+	startGotifyProbe(t, http.StatusOK, `{"gotify_enabled":false}`)
+	AccTestSkipIfNoGotifyAPI(t)
+}
+
+func TestAccTestSkipIfNoGotifyAPI_ControllerNotFound(t *testing.T) {
+	startGotifyProbe(t, http.StatusNotFound, `{"message":"Resource not found."}`)
+	AccTestSkipIfNoGotifyAPI(t)
+}
+
+// A preview image can report 4.8.0-rc.1 and still answer GET
+// /notifications/gotify with an unmatched "Not found." t.Skip must
+// win over COOLIFY_REQUIRE_TIP_APIS so the tip job does not fail.
+func TestAccTestSkipIfNoGotifyAPI_PlainNotFoundSkipsUnderRequireTip(t *testing.T) {
+	startGotifyProbe(t, http.StatusNotFound, `{"message":"Not found."}`)
+	t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "1")
+
+	reached := false
+	t.Run("skip", func(t *testing.T) {
+		AccTestSkipIfNoGotifyAPI(t)
+		reached = true
+	})
+	if reached {
+		t.Fatal("unmatched Gotify 404 must skip when COOLIFY_REQUIRE_TIP_APIS=1")
+	}
+}
+
+func TestAccTestSkipIfNoGotifyAPI_ServerError(t *testing.T) {
+	startGotifyProbe(t, http.StatusInternalServerError, `{"message":"boom"}`)
+
+	t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "")
+	reached := false
+	t.Run("skip", func(t *testing.T) {
+		AccTestSkipIfNoGotifyAPI(t)
+		reached = true
+	})
+	if reached {
+		t.Fatal("expected AccTestSkipIfNoGotifyAPI to skip on HTTP 500")
+	}
+
+	t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "1")
+	if os.Getenv("ACC_GOTIFY_PROBE_CHILD") == "1" {
+		t.Run("fatal", func(t *testing.T) {
+			AccTestSkipIfNoGotifyAPI(t)
+		})
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestAccTestSkipIfNoGotifyAPI_ServerError$")
+	cmd.Env = append(os.Environ(), "ACC_GOTIFY_PROBE_CHILD=1", "COOLIFY_REQUIRE_TIP_APIS=1")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected Fatal on HTTP 500 with COOLIFY_REQUIRE_TIP_APIS=1, child passed:\n%s", out)
+	}
+	if !bytes.Contains(out, []byte("COOLIFY_REQUIRE_TIP_APIS")) {
+		t.Fatalf("child output missing REQUIRE_TIP fatal message:\n%s", out)
+	}
+}
+
 func TestAccTestSkipIfNoS3StorageAPI_PlainNotFound(t *testing.T) {
 	resetAccTestCaches()
 	defer resetAccTestCaches()

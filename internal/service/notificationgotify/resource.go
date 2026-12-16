@@ -53,7 +53,8 @@ func (r *gotifyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages the current team's Gotify notification settings in Coolify. " +
 			"This is a team-scoped singleton (one configuration per team, selected by the API token). " +
-			"The routes exist on Coolify next (preview `4.8.0-rc.1`). Stable 4.7.11 returns 404. " +
+			"The routes exist on Coolify next. Stable 4.7.11 returns 404. " +
+			"A preview image can report `4.8.0-rc.1` before those routes are in the image, and that image also returns 404. " +
 			"The provider rejects the read and the write when the reported version is below `4.8.0`.\n\n" +
 			"On destroy, Gotify notifications are disabled (`enabled = false`). The URL and token stay. " +
 			"Changing `url` while `token` is known sends the token again, because Coolify clears the stored token when the URL changes and the token key is missing. " +

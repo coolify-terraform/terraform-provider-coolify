@@ -329,7 +329,7 @@ application, null uses the server setting. `none` turns the resolver off.
 | Resource / attribute | Role |
 |----------------------|------|
 | `coolify_notification_ntfy` | Team Ntfy notification settings (`GET`/`PATCH /notifications/ntfy`). The route does not exist before v4.8.0, so create and read fail on older instances. |
-| `coolify_notification_gotify` | Team Gotify notification settings (`GET`/`PATCH /notifications/gotify`). The routes exist on next / preview `4.8.0-rc.1`, not on main. Stable `4.7.11` returns 404. The provider rejects the read and the write when the reported version is below `4.8.0`. |
+| `coolify_notification_gotify` | Team Gotify notification settings (`GET`/`PATCH /notifications/gotify`). The routes exist on Coolify next, not on main. Stable `4.7.11` returns 404. A preview image can report `4.8.0-rc.1` before those routes are in the image, and that image also returns 404. The provider rejects the read and the write when the reported version is below `4.8.0`. Acceptance skips an image whose GET is an unmatched 404. |
 | `coolify_storage_backup` read | `GET .../storages/{uuid}/backups` refreshes the schedule. Older instances keep the schedule from state and only check that the storage still exists. |
 
 ## Storage backup execution list

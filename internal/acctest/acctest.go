@@ -795,6 +795,45 @@ func AccTestSkipIfNoVolumeBackupExecutionsList(t *testing.T) {
 	}
 }
 
+// AccTestSkipIfNoGotifyAPI skips when this image has no
+// GET /notifications/gotify. Coolify next has the controller, but a
+// preview image can still report 4.8.0-rc.1 before that commit is in
+// the image. The unmatched 404 is t.Skip, not accTestMissingFeature,
+// so COOLIFY_REQUIRE_TIP_APIS does not fail the tip job.
+func AccTestSkipIfNoGotifyAPI(t *testing.T) {
+	t.Helper()
+	TestAccPreCheck(t)
+
+	endpoint := strings.TrimRight(os.Getenv("COOLIFY_ENDPOINT"), "/")
+	token := os.Getenv("COOLIFY_TOKEN")
+	req, err := http.NewRequest(http.MethodGet, endpoint+"/api/v1/notifications/gotify", nil)
+	if err != nil {
+		t.Fatalf("building gotify probe: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		accTestMissingFeature(t, "gotify notification probe failed (cannot reach Coolify): %v", err)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusUnauthorized, http.StatusForbidden:
+		return
+	case http.StatusNotFound:
+		if isControllerResourceNotFound(strings.ToLower(string(body))) {
+			return
+		}
+		t.Skipf("Coolify image has no GET /notifications/gotify (HTTP 404). Next has the controller; this image does not. Body: %s", truncateForSkip(string(body), 200))
+	default:
+		if resp.StatusCode >= 500 {
+			accTestMissingFeature(t, "gotify notification probe returned HTTP %d: %s", resp.StatusCode, truncateForSkip(string(body), 200))
+		}
+	}
+}
+
 func truncateForSkip(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) <= n {
