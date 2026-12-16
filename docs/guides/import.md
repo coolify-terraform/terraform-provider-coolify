@@ -221,6 +221,7 @@ must be set in your `.tf` configuration before running `terraform plan`:
 | `coolify_notification_telegram` | `token`, `chat_id`, thread id fields (sensitive; may be omitted without `read:sensitive`) |
 | `coolify_notification_pushover` | `user_key`, `api_token` (sensitive; may be omitted without `read:sensitive`) |
 | `coolify_notification_ntfy` | `url`, `topic`, `token`, `username`, `password` (sensitive; may be omitted without `read:sensitive`). Requires Coolify >= v4.8.0. |
+| `coolify_notification_gotify` | `url` and `token` (sensitive; may be omitted without `read:sensitive`). Changing `url` without `token` in config clears the token on the server. Preview / next only. Stable 4.7.11 returns 404. |
 | `coolify_notification_email` | SMTP/Resend passwords and API keys (sensitive; may be omitted without `read:sensitive`) |
 | `coolify_instance_email_settings` | SMTP/Resend passwords and API keys (sensitive; may be omitted without `read:sensitive`) |
 | Database backups | `database_uuid`, `s3_storage_uuid` when `save_s3 = true` |

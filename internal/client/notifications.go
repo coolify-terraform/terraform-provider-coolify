@@ -703,6 +703,104 @@ func (c *Client) UpdateNtfyNotifications(ctx context.Context, input UpdateNtfyNo
 	return &r, nil
 }
 
+// minGotifyNotificationVersion is the gate string IsVersionAtLeast uses for
+// preview 4.8.0-rc.1. The controller is on Coolify next, not on stable 4.7.11.
+const minGotifyNotificationVersion = "4.8.0"
+
+// GotifyNotificationSettings is the current team's Gotify notification config.
+// URL and token are encrypted and omitted unless the token can read sensitive
+// fields. The routes exist on Coolify next (preview 4.8.0-rc.1). Stable 4.7.11
+// returns 404.
+type GotifyNotificationSettings struct {
+	ID      int    `json:"id"`
+	TeamID  int    `json:"team_id"`
+	Enabled bool   `json:"gotify_enabled"`
+	URL     string `json:"gotify_url,omitempty"`
+	Token   string `json:"gotify_token,omitempty"`
+
+	DeploymentSuccess    bool `json:"deployment_success_gotify_notifications"`
+	DeploymentFailure    bool `json:"deployment_failure_gotify_notifications"`
+	StatusChange         bool `json:"status_change_gotify_notifications"`
+	RestartLimitReached  bool `json:"restart_limit_reached_gotify_notifications"`
+	BackupSuccess        bool `json:"backup_success_gotify_notifications"`
+	BackupFailure        bool `json:"backup_failure_gotify_notifications"`
+	ScheduledTaskSuccess bool `json:"scheduled_task_success_gotify_notifications"`
+	ScheduledTaskFailure bool `json:"scheduled_task_failure_gotify_notifications"`
+	DockerCleanupSuccess bool `json:"docker_cleanup_success_gotify_notifications"`
+	DockerCleanupFailure bool `json:"docker_cleanup_failure_gotify_notifications"`
+	ServerDiskUsage      bool `json:"server_disk_usage_gotify_notifications"`
+	ServerReachable      bool `json:"server_reachable_gotify_notifications"`
+	ServerUnreachable    bool `json:"server_unreachable_gotify_notifications"`
+	ServerPatch          bool `json:"server_patch_gotify_notifications"`
+	ServerAutoUpdate     bool `json:"server_auto_update_gotify_notifications"`
+	TraefikOutdated      bool `json:"traefik_outdated_gotify_notifications"`
+	ImageVulnerabilities bool `json:"image_vulnerabilities_gotify_notifications"`
+}
+
+// UpdateGotifyNotificationInput is the PATCH body for Gotify notifications.
+type UpdateGotifyNotificationInput struct {
+	Enabled *bool   `json:"gotify_enabled,omitempty"`
+	URL     *string `json:"gotify_url,omitempty"`
+	Token   *string `json:"gotify_token,omitempty"`
+
+	DeploymentSuccess    *bool `json:"deployment_success_gotify_notifications,omitempty"`
+	DeploymentFailure    *bool `json:"deployment_failure_gotify_notifications,omitempty"`
+	StatusChange         *bool `json:"status_change_gotify_notifications,omitempty"`
+	RestartLimitReached  *bool `json:"restart_limit_reached_gotify_notifications,omitempty"`
+	BackupSuccess        *bool `json:"backup_success_gotify_notifications,omitempty"`
+	BackupFailure        *bool `json:"backup_failure_gotify_notifications,omitempty"`
+	ScheduledTaskSuccess *bool `json:"scheduled_task_success_gotify_notifications,omitempty"`
+	ScheduledTaskFailure *bool `json:"scheduled_task_failure_gotify_notifications,omitempty"`
+	DockerCleanupSuccess *bool `json:"docker_cleanup_success_gotify_notifications,omitempty"`
+	DockerCleanupFailure *bool `json:"docker_cleanup_failure_gotify_notifications,omitempty"`
+	ServerDiskUsage      *bool `json:"server_disk_usage_gotify_notifications,omitempty"`
+	ServerReachable      *bool `json:"server_reachable_gotify_notifications,omitempty"`
+	ServerUnreachable    *bool `json:"server_unreachable_gotify_notifications,omitempty"`
+	ServerPatch          *bool `json:"server_patch_gotify_notifications,omitempty"`
+	ServerAutoUpdate     *bool `json:"server_auto_update_gotify_notifications,omitempty"`
+	TraefikOutdated      *bool `json:"traefik_outdated_gotify_notifications,omitempty"`
+	ImageVulnerabilities *bool `json:"image_vulnerabilities_gotify_notifications,omitempty"`
+}
+
+func (c *Client) requireGotify() error {
+	if c == nil || strings.TrimSpace(c.CoolifyVersion) == "" {
+		return nil
+	}
+	if IsVersionAtLeast(c.CoolifyVersion, minGotifyNotificationVersion) {
+		return nil
+	}
+	return fmt.Errorf("gotify notifications require Coolify preview / next (4.8.0-rc.1 or newer; server reported %s). Stable 4.7.11 returns 404. The provider does not call GET or PATCH /notifications/gotify", c.CoolifyVersion)
+}
+
+// GetGotifyNotifications returns the current team's Gotify settings.
+// Preview / next only. Stable 4.7.11 returns 404 and is refused before HTTP.
+func (c *Client) GetGotifyNotifications(ctx context.Context) (*GotifyNotificationSettings, error) {
+	if err := c.requireGotify(); err != nil {
+		return nil, err
+	}
+	var r GotifyNotificationSettings
+	if err := c.do(ctx, http.MethodGet, "/api/v1/notifications/gotify", nil, &r); err != nil {
+		return nil, fmt.Errorf("getting gotify notifications: %w", err)
+	}
+	return &r, nil
+}
+
+// UpdateGotifyNotifications updates the current team's Gotify settings.
+// Preview / next only. An empty body becomes a GET.
+func (c *Client) UpdateGotifyNotifications(ctx context.Context, input UpdateGotifyNotificationInput) (*GotifyNotificationSettings, error) {
+	if err := c.requireGotify(); err != nil {
+		return nil, err
+	}
+	if jsonObjectEmpty(input) {
+		return c.GetGotifyNotifications(ctx)
+	}
+	var r GotifyNotificationSettings
+	if err := c.do(ctx, http.MethodPatch, "/api/v1/notifications/gotify", input, &r); err != nil {
+		return nil, fmt.Errorf("updating gotify notifications: %w", err)
+	}
+	return &r, nil
+}
+
 // supportsCoolify48Field is false when the version is empty or below 4.8.0.
 // Empty must not send these keys: a 4.7 server returns 422.
 // SupportsCoolify48 reports whether v4.8 notification fields can be sent.

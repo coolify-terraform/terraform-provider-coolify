@@ -738,6 +738,102 @@ func AccTestSkipIfNoVolumeBackupAPI(t *testing.T) {
 	}
 }
 
+// AccTestSkipIfNoVolumeBackupExecutionsList skips when this Coolify build
+// cannot list storage backup runs. Preview (4.8.0 and newer, including
+// 4.8.0-rc.1) removed the route, so the skip is t.Skip and does not fail
+// when COOLIFY_REQUIRE_TIP_APIS=1. Tag v4.7.11 and older answer the GET
+// with an unmatched 404. A controller 404 for a fake parent means the
+// route exists and the test should run.
+func AccTestSkipIfNoVolumeBackupExecutionsList(t *testing.T) {
+	t.Helper()
+	TestAccPreCheck(t)
+
+	c := AccTestClient(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ver, err := c.GetVersion(ctx)
+	if err != nil {
+		accTestMissingFeature(t, "storage backup execution list probe could not read /api/v1/version: %v", err)
+		return
+	}
+	if client.IsVersionAtLeast(ver, "4.8.0") {
+		t.Skipf("Coolify %s removed GET .../storages/{uuid}/backups/executions (next / preview). The list is not a tip API.", ver)
+		return
+	}
+
+	endpoint := strings.TrimRight(os.Getenv("COOLIFY_ENDPOINT"), "/")
+	token := os.Getenv("COOLIFY_TOKEN")
+	path := endpoint + "/api/v1/applications/tfaccprobe000000000000001/storages/tfaccprobe000000000000002/backups/executions"
+	req, err := http.NewRequest(http.MethodGet, path, nil)
+	if err != nil {
+		t.Fatalf("building storage backup execution probe: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		accTestMissingFeature(t, "storage backup execution list probe failed (cannot reach Coolify): %v", err)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	msg := strings.ToLower(string(body))
+	switch resp.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity:
+		return
+	case http.StatusNotFound:
+		if isControllerResourceNotFound(msg) {
+			return
+		}
+		t.Skipf("Coolify %s has no storage backup execution list (HTTP 404). Git tag v4.7.11 and older do not. Body: %s", ver, truncateForSkip(string(body), 200))
+	case http.StatusMethodNotAllowed:
+		t.Skipf("Coolify %s has no storage backup execution list (HTTP 405).", ver)
+	default:
+		if resp.StatusCode >= 500 {
+			accTestMissingFeature(t, "storage backup execution list probe returned HTTP %d: %s", resp.StatusCode, truncateForSkip(string(body), 200))
+		}
+	}
+}
+
+// AccTestSkipIfNoGotifyAPI skips when this image has no
+// GET /notifications/gotify. Coolify next has the controller, but a
+// preview image can still report 4.8.0-rc.1 before that commit is in
+// the image. The unmatched 404 is t.Skip, not accTestMissingFeature,
+// so COOLIFY_REQUIRE_TIP_APIS does not fail the tip job.
+func AccTestSkipIfNoGotifyAPI(t *testing.T) {
+	t.Helper()
+	TestAccPreCheck(t)
+
+	endpoint := strings.TrimRight(os.Getenv("COOLIFY_ENDPOINT"), "/")
+	token := os.Getenv("COOLIFY_TOKEN")
+	req, err := http.NewRequest(http.MethodGet, endpoint+"/api/v1/notifications/gotify", nil)
+	if err != nil {
+		t.Fatalf("building gotify probe: %v", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		accTestMissingFeature(t, "gotify notification probe failed (cannot reach Coolify): %v", err)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK, http.StatusUnauthorized, http.StatusForbidden:
+		return
+	case http.StatusNotFound:
+		if isControllerResourceNotFound(strings.ToLower(string(body))) {
+			return
+		}
+		t.Skipf("Coolify image has no GET /notifications/gotify (HTTP 404). Next has the controller; this image does not. Body: %s", truncateForSkip(string(body), 200))
+	default:
+		if resp.StatusCode >= 500 {
+			accTestMissingFeature(t, "gotify notification probe returned HTTP %d: %s", resp.StatusCode, truncateForSkip(string(body), 200))
+		}
+	}
+}
+
 func truncateForSkip(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) <= n {

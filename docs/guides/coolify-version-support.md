@@ -329,7 +329,12 @@ application, null uses the server setting. `none` turns the resolver off.
 | Resource / attribute | Role |
 |----------------------|------|
 | `coolify_notification_ntfy` | Team Ntfy notification settings (`GET`/`PATCH /notifications/ntfy`). The route does not exist before v4.8.0, so create and read fail on older instances. |
+| `coolify_notification_gotify` | Team Gotify notification settings (`GET`/`PATCH /notifications/gotify`). The routes exist on Coolify next, not on main. Stable `4.7.11` returns 404. A preview image can report `4.8.0-rc.1` before those routes are in the image, and that image also returns 404. The provider rejects the read and the write when the reported version is below `4.8.0`. Acceptance skips an image whose GET is an unmatched 404. |
 | `coolify_storage_backup` read | `GET .../storages/{uuid}/backups` refreshes the schedule. Older instances keep the schedule from state and only check that the storage still exists. |
+
+## Storage backup execution list
+
+`data.coolify_storage_backup_executions` reads one page of runs for a volume backup schedule. Coolify `main` HEAD has `GET .../storages/{storage_uuid}/backups/executions` and still reports `4.7.11`. Git tag `v4.7.11` does not register the route. Coolify `next` (preview `4.8.0-rc.1`) removed it. The provider does not call the route when the reported version parses as `4.8.0` or newer. On older strings it attempts the GET. An unmatched 404 fails the read. It does not become an empty list. Preview acceptance skips. Stable `latest` and the 4.1.2 floor skip when the probe 404 does not name a resource.
 
 `coolify_service_application` configures an application the compose service already created. Fields that older Coolify accepts, such as `url` and `description`, are still sent. There is no DELETE for this object. Destroy drops Terraform state and leaves the container and its URL in place.
 
