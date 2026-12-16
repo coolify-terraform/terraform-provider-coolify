@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.40](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.39...v0.1.40) (2026-12-16)
+
+
+### Features
+
+* add Gotify notifications and storage backup execution reads ([#1160](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1160)) ([75e9893](https://github.com/coolify-terraform/terraform-provider-coolify/commit/75e9893af5764c5ea71576a8aceddda270d170d8))
+
 ## [0.1.39](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.38...v0.1.39) (2026-12-12)
 
 
