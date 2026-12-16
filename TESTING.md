@@ -370,7 +370,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 ## Acceptance Test Coverage
 
-### Resources (80 total)
+### Resources (81 total)
 
 | Resource | Acc Test | Create | Update | Import | Notes |
 |----------|----------|--------|--------|--------|-------|
@@ -402,6 +402,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_notification_telegram` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_slack` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_ntfy` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.8.0 |
+| `coolify_notification_gotify` | Yes | Yes | Yes | Yes | Team singleton. Preview / next (`4.8.0-rc.1`). Stable 4.7.11 skips |
 | `coolify_notification_pushover` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Yes | Yes | Yes | Team singleton; requires Coolify >= v4.3.0 |
 | `coolify_server` | Yes | Yes | Yes | Yes | RFC 5737 IP (192.0.2.1), not reachable |
@@ -451,7 +452,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_project_config_apply` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
 | `coolify_project_config_revision_action` | Unit | Yes | N/A | N/A | Requires Coolify >= v4.8.0 |
 
-### Data Sources (94 total)
+### Data Sources (96 total)
 
 | Data Source | Acc Test | Notes |
 |-------------|----------|-------|
@@ -462,6 +463,8 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_notification_telegram` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_webhook` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_ntfy` | Yes | Team singleton; Coolify >= v4.8.0 |
+| `coolify_notification_gotify` | Yes | Team singleton. Preview / next (`4.8.0-rc.1`). Stable 4.7.11 skips |
+| `coolify_storage_backup_executions` | Yes | Skips on preview and on builds whose probe 404 is unmatched. Runs when the controller answers `Resource not found` for a fake parent |
 | `coolify_notification_pushover` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_gitlab_app` | Unit | Requires Coolify >= v4.3.0 |
 | `coolify_gitlab_apps` | Unit | Requires Coolify >= v4.3.0 |
@@ -544,7 +547,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 - **Resources**: 47/47 direct acceptance coverage
 - **Data Sources**: 45/45 direct acceptance coverage
-- **Total acceptance test functions**: 185
+- **Total acceptance test functions**: 188
 
 ### Primary-field update coverage
 

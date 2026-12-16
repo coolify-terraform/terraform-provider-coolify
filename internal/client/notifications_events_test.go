@@ -108,6 +108,18 @@ func TestEventsFrom_AllChannels(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, got.DockerCleanupFailure)
 	})
+	t.Run("ntfy", func(t *testing.T) {
+		t.Parallel()
+		got, err := client.EventsFrom(&client.NtfyNotificationSettings{ServerAutoUpdate: true})
+		require.NoError(t, err)
+		assert.True(t, got.ServerAutoUpdate)
+	})
+	t.Run("gotify", func(t *testing.T) {
+		t.Parallel()
+		got, err := client.EventsFrom(&client.GotifyNotificationSettings{ImageVulnerabilities: true})
+		require.NoError(t, err)
+		assert.True(t, got.ImageVulnerabilities)
+	})
 }
 
 func TestApplyEventUpdate_RejectsUnknownDest(t *testing.T) {

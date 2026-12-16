@@ -695,6 +695,28 @@ func (c *Client) SupportsVolumeBackupShow() bool {
 	return IsVersionAtLeast(c.CoolifyVersion, minVolumeBackupShowVersion)
 }
 
+// minVolumeBackupExecutionsRemovedVersion is the first version string
+// IsVersionAtLeast treats as the line that removed
+// GET .../storages/{storage_uuid}/backups/executions.
+// next preview 4.8.0-rc.1 parses as 4.8.0. It is not the version that
+// added the route. Tag v4.7.11 does not have the route. main HEAD does,
+// and main still reports 4.7.11.
+const minVolumeBackupExecutionsRemovedVersion = "4.8.0"
+
+// SupportsVolumeBackupExecutionsList reports whether the provider may call
+// GET .../storages/{uuid}/backups/executions. False for a nil client and for
+// every string that parses as 4.8.0 or newer, including 4.8.0-rc.1. True for
+// an empty version and for 4.7.11. True does not mean the route exists.
+func (c *Client) SupportsVolumeBackupExecutionsList() bool {
+	if c == nil {
+		return false
+	}
+	if strings.TrimSpace(c.CoolifyVersion) == "" {
+		return true
+	}
+	return !IsVersionAtLeast(c.CoolifyVersion, minVolumeBackupExecutionsRemovedVersion)
+}
+
 // minVolumeBackupMissingNotificationDaysVersion is the first Coolify git tag
 // whose volume-backup upsert allow list includes missing_backup_notification_days.
 // Tag v4.4.0 does not. Tag v4.4.1 does. Database backups gained the same

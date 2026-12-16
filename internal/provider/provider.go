@@ -54,6 +54,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/integrationtoken"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationdiscord"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationemail"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationgotify"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationntfy"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationpushover"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/notificationslack"
@@ -86,6 +87,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/servicetraffic"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/sharedenv"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/storage"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/storagebackupexecution"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/tag"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/team"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/teamsettings"
@@ -338,6 +340,7 @@ func (p *coolifyProvider) Resources(_ context.Context) []func() resource.Resourc
 		secretmanagersource.NewResource,          // coolify_secret_manager_source
 		notificationdiscord.NewResource,          // coolify_notification_discord
 		notificationemail.NewResource,            // coolify_notification_email
+		notificationgotify.NewResource,           // coolify_notification_gotify
 		notificationntfy.NewResource,             // coolify_notification_ntfy
 		notificationpushover.NewResource,         // coolify_notification_pushover
 		notificationslack.NewResource,            // coolify_notification_slack
@@ -432,6 +435,7 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		secretmanagersource.NewDataSource,
 		notificationdiscord.NewDataSource,
 		notificationemail.NewDataSource,
+		notificationgotify.NewDataSource,
 		notificationntfy.NewDataSource,
 		notificationpushover.NewDataSource,
 		notificationslack.NewDataSource,
@@ -463,6 +467,7 @@ func (p *coolifyProvider) DataSources(_ context.Context) []func() datasource.Dat
 		serviceapplication.NewListDataSource,
 		service.NewListDataSource,
 		storage.NewDataSource,
+		storagebackupexecution.NewDataSource, // coolify_storage_backup_executions
 		storage.NewListDataSource,
 		tag.NewDataSource,
 		tag.NewListDataSource,

@@ -50,8 +50,9 @@ type NotificationEventUpdate struct {
 }
 
 // ApplyEventUpdate copies shared event pointers onto a channel Update* input.
-// dst must be a pointer to UpdateDiscordNotificationInput or the other five
-// channel update types. Extra destination fields are left unchanged.
+// dst must be a pointer to a channel Update*NotificationInput
+// (Discord, Slack, Webhook, Pushover, Email, Telegram, Ntfy, or Gotify).
+// Extra destination fields are left unchanged.
 func ApplyEventUpdate(dst any, ev NotificationEventUpdate) error {
 	return copyFieldsByName(dst, ev, false)
 }

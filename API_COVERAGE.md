@@ -11,9 +11,9 @@ It is a **route inventory** against Coolify source (`testdata/contracts/coolify-
 - **Resource and attribute docs:** [docs/](docs/) (also on the Terraform Registry)
 - **Field-level gaps** (numeric FKs, UI-only columns on an existing GET) live in `internal/spectest/contract_skips.go`, not in this route list.
 
-**Coverage**: 312 covered / 388 registry entries (80.4%)  
+**Coverage**: 317 covered / 393 registry entries (80.7%)  
 **Planned**: 0 | **Skipped**: 76  
-**Registry size**: 388 (contract routes + allowlisted extras)
+**Registry size**: 393 (contract routes + allowlisted extras)
 
 ## What Terraform does not wrap
 
@@ -542,6 +542,13 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /notifications/email` | v0.1.14 |
 | `PATCH /notifications/email` | v0.1.14 |
+
+### `coolify_notification_gotify`
+
+| Route | Since |
+|-------|-------|
+| `GET /notifications/gotify` | v0.2.0 |
+| `PATCH /notifications/gotify` | v0.2.0 |
 
 ### `coolify_notification_ntfy`
 
@@ -1253,6 +1260,14 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 |-------|-------|
 | `GET /services` | v0.1.0 |
 
+### `data.coolify_storage_backup_executions`
+
+| Route | Since |
+|-------|-------|
+| `GET /applications/{uuid}/storages/{storage_uuid}/backups/executions` | v0.2.0 |
+| `GET /databases/{uuid}/storages/{storage_uuid}/backups/executions` | v0.2.0 |
+| `GET /services/{uuid}/storages/{storage_uuid}/backups/executions` | v0.2.0 |
+
 ### `data.coolify_storages`
 
 | Route | Since |
@@ -1390,6 +1405,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /applications/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /applications/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /applications/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /applications/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /applications/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /applications/{uuid}/traffic` | covered | `data.coolify_application_traffic` |
 | `GET /applications/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
@@ -1412,6 +1428,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /databases/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /databases/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /databases/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /databases/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
 | `GET /deploy` | covered | `client.Deploy` |
@@ -1447,6 +1464,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /hostinger/templates` | covered | `data.coolify_hostinger_templates` |
 | `GET /notifications/discord` | covered | `coolify_notification_discord` |
 | `GET /notifications/email` | covered | `coolify_notification_email` |
+| `GET /notifications/gotify` | covered | `coolify_notification_gotify` |
 | `GET /notifications/ntfy` | covered | `coolify_notification_ntfy` |
 | `GET /notifications/pushover` | covered | `coolify_notification_pushover` |
 | `GET /notifications/slack` | covered | `coolify_notification_slack` |
@@ -1506,6 +1524,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /services/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /services/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /services/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /services/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /services/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /services/{uuid}/traffic` | covered | `data.coolify_service_traffic` |
 | `GET /services/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
@@ -1547,6 +1566,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `PATCH /gitlab-apps/{gitlab_app_id}` | covered | `coolify_gitlab_app` |
 | `PATCH /notifications/discord` | covered | `coolify_notification_discord` |
 | `PATCH /notifications/email` | covered | `coolify_notification_email` |
+| `PATCH /notifications/gotify` | covered | `coolify_notification_gotify` |
 | `PATCH /notifications/ntfy` | covered | `coolify_notification_ntfy` |
 | `PATCH /notifications/pushover` | covered | `coolify_notification_pushover` |
 | `PATCH /notifications/slack` | covered | `coolify_notification_slack` |
