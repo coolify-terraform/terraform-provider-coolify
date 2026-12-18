@@ -54,7 +54,7 @@ func (c *Client) ListVolumeBackupExecutions(ctx context.Context, parentType, par
 		return nil, fmt.Errorf("listing volume backup executions for %s %s storage %s: %w", parentType, parentUUID, storageUUID, err)
 	}
 	if status == http.StatusNotFound {
-		return nil, classifyVolumeBackupExecution404(c.CoolifyVersion, parentType, parentUUID, storageUUID, body)
+		return nil, classifyVolumeBackupExecution404(c.CoolifyVersion, parentType, parentUUID, storageUUID, path, body)
 	}
 	if status < 200 || status >= 300 {
 		apiErr := &APIStatusError{Status: status, Message: extractAPIMessage(body)}
@@ -83,13 +83,13 @@ func volumeBackupExecutionsPath(parentType, parentUUID, storageUUID string, page
 	return path
 }
 
-func classifyVolumeBackupExecution404(version, parentType, parentUUID, storageUUID string, body []byte) error {
+func classifyVolumeBackupExecution404(version, parentType, parentUUID, storageUUID, path string, body []byte) error {
 	msg := strings.ToLower(extractAPIMessage(body))
 	if isVolumeBackupExecutionObjectMissing(msg) {
 		nf := &NotFoundError{Message: extractAPIMessage(body)}
-		return fmt.Errorf("listing volume backup executions for %s %s storage %s: %w", parentType, parentUUID, storageUUID, nf)
+		return fmt.Errorf("listing volume backup executions for %s %s storage %s: GET %s: %w", parentType, parentUUID, storageUUID, path, nf)
 	}
-	return fmt.Errorf("listing volume backup executions for %s %s storage %s: %w", parentType, parentUUID, storageUUID, volumeBackupExecutionsAbsent(version))
+	return fmt.Errorf("listing volume backup executions for %s %s storage %s: GET %s: %w", parentType, parentUUID, storageUUID, path, volumeBackupExecutionsAbsent(version))
 }
 
 func isVolumeBackupExecutionObjectMissing(msgLower string) bool {

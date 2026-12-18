@@ -204,6 +204,7 @@ func TestListVolumeBackupExecutions_PreviewUnmatched404(t *testing.T) {
 				require.Error(t, err)
 				assert.True(t, called)
 				assert.Contains(t, err.Error(), "does not serve")
+				assert.Contains(t, err.Error(), "GET /api/v1/applications/app-1/storages/stor-1/backups/executions")
 				assert.False(t, IsNotFound(err))
 			})
 		}
