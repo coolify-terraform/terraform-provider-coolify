@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.41](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.40...v0.1.41) (2026-12-18)
+
+
+### Bug Fixes
+
+* defer data source reads while arguments are unknown ([#1171](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1171)) ([52e355a](https://github.com/coolify-terraform/terraform-provider-coolify/commit/52e355a35a5cbfd498402bd3ffe4c03924d1119e))
+* defer unknown storage backup execution reads ([#1169](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1169)) ([b2e3767](https://github.com/coolify-terraform/terraform-provider-coolify/commit/b2e376724466d0691aab80abca46f82e20fb9f5d))
+* read storage backup executions on Coolify preview ([#1167](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1167)) ([175f4d9](https://github.com/coolify-terraform/terraform-provider-coolify/commit/175f4d930da9e1e2e0c5c2ea7396c512beb0a6f8))
+
 ## [0.1.40](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.39...v0.1.40) (2026-12-16)
 
 
