@@ -175,23 +175,39 @@ func TestListVolumeBackupExecutions_PreviewController404(t *testing.T) {
 
 func TestListVolumeBackupExecutions_PreviewUnmatched404(t *testing.T) {
 	t.Parallel()
-	called := false
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, _ *http.Request) {
-		called = true
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"message":"Not found."}`))
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	c := versionedClient("4.8.0-rc.1")
-	c.BaseURL = srv.URL
-	_, err := c.ListVolumeBackupExecutions(context.Background(), "applications", "app-1", "stor-1", nil, nil)
-	require.Error(t, err)
-	assert.True(t, called)
-	assert.Contains(t, err.Error(), "does not serve")
-	assert.False(t, IsNotFound(err))
+	versions := []string{"4.8.0-rc.1", "4.8.0-rc.2"}
+	cases := []struct {
+		name string
+		body string
+	}{
+		{name: "plain", body: `{"message":"Not found."}`},
+		{name: "empty", body: ``},
+		{name: "html", body: `<html>missing</html>`},
+	}
+	for _, ver := range versions {
+		for _, tt := range cases {
+			t.Run(ver+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+				called := false
+				mux := http.NewServeMux()
+				mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, _ *http.Request) {
+					called = true
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(tt.body))
+				})
+				srv := httptest.NewServer(mux)
+				defer srv.Close()
+				c := versionedClient(ver)
+				c.BaseURL = srv.URL
+				_, err := c.ListVolumeBackupExecutions(context.Background(), "applications", "app-1", "stor-1", nil, nil)
+				require.Error(t, err)
+				assert.True(t, called)
+				assert.Contains(t, err.Error(), "does not serve")
+				assert.False(t, IsNotFound(err))
+			})
+		}
+	}
 }
 
 func TestListVolumeBackupExecutions_InvalidPage(t *testing.T) {
