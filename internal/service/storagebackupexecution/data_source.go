@@ -200,6 +200,9 @@ func (d *listDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		)
 		return
 	}
+	if data.StorageUUID.IsUnknown() || data.Page.IsUnknown() || data.PerPage.IsUnknown() {
+		return
+	}
 	parentType, parentUUID := parentOf(data)
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{
 		"data_source_type": "coolify_storage_backup_executions",
