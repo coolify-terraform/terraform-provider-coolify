@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -209,4 +211,69 @@ data "coolify_storage_backup_executions" "test" {
 			ExpectError: regexp.MustCompile(`Exactly one parent`),
 		}},
 	})
+}
+
+func TestStorageBackupExecutionsDataSource_UnknownSkipsRead(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		config string
+	}{
+		{
+			name: "storage_uuid",
+			config: `
+resource "terraform_data" "storage" {
+  input = "11111111-1111-4111-8111-111111111111"
+}
+
+data "coolify_storage_backup_executions" "test" {
+  application_uuid = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+  storage_uuid     = terraform_data.storage.output
+}
+`,
+		},
+		{
+			name: "page",
+			config: `
+resource "terraform_data" "page" {
+  input = 2
+}
+
+data "coolify_storage_backup_executions" "test" {
+  application_uuid = "` + appUUID + `"
+  storage_uuid     = "` + storUUID + `"
+  page             = terraform_data.page.output
+}
+`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var called atomic.Bool
+			mux := http.NewServeMux()
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "/backups/executions") {
+					called.Store(true)
+					t.Errorf("executions URL requested while %s is unknown: %s", tt.name, r.URL.RequestURI())
+					http.Error(w, `{"message":"executions must not be read"}`, http.StatusInternalServerError)
+					return
+				}
+				http.NotFound(w, r)
+			})
+			srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.7.11"))
+			defer srv.Close()
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: true,
+					Config:             acctest.ProviderBlockForURL(srv.URL) + tt.config,
+				}},
+			})
+			if called.Load() {
+				t.Fatalf("executions URL requested while %s is unknown", tt.name)
+			}
+		})
+	}
 }
