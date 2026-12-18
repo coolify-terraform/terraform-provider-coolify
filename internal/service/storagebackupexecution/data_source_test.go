@@ -118,13 +118,47 @@ data "coolify_storage_backup_executions" "test" {
 	})
 }
 
-func TestStorageBackupExecutionsDataSource_RemovedOnNext(t *testing.T) {
+func TestStorageBackupExecutionsDataSource_PreviewCallsGET(t *testing.T) {
 	t.Parallel()
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/applications/{uuid}/storages/{storage}/backups/executions", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, `{"message":"should not be called"}`, http.StatusInternalServerError)
-	})
-	srv := httptest.NewServer(acctest.WithVersionEndpointVersion(mux, "4.8.0-rc.1"))
+	versions := []string{"4.8.0", "4.8.0-rc.1", "4.8.0-rc.2", "4.8.0-rc.1.20261216.1"}
+	body := `{
+		"uuid":"dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+		"storage_uuid":"` + storUUID + `",
+		"message_included":true,
+		"page":1,"per_page":50,"total":1,
+		"executions":[
+			{"uuid":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1","status":"success","size":9,"filename":"a.tar","s3_uploaded":false,"local_storage_deleted":false,"s3_storage_deleted":false,"created_at":"2026-12-16T02:00:00Z","finished_at":"2026-12-16T02:01:00Z","message":"ok"}
+		]
+	}`
+	for _, ver := range versions {
+		t.Run(ver, func(t *testing.T) {
+			t.Parallel()
+			srv := executionsServer(t, ver, http.StatusOK, body, nil)
+			defer srv.Close()
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					Config: acctest.ProviderBlockForURL(srv.URL) + `
+data "coolify_storage_backup_executions" "test" {
+  application_uuid = "` + appUUID + `"
+  storage_uuid     = "` + storUUID + `"
+}
+`,
+					Check: resource.ComposeAggregateTestCheckFunc(
+						resource.TestCheckResourceAttr("data.coolify_storage_backup_executions.test", "pagination.total", "1"),
+						resource.TestCheckResourceAttr("data.coolify_storage_backup_executions.test", "uuid", "dddddddd-dddd-4ddd-8ddd-ddddddddddd1"),
+						resource.TestCheckResourceAttr("data.coolify_storage_backup_executions.test", "executions.0.status", "success"),
+						resource.TestCheckResourceAttr("data.coolify_storage_backup_executions.test", "executions.0.message", "ok"),
+					),
+				}},
+			})
+		})
+	}
+}
+
+func TestStorageBackupExecutionsDataSource_PreviewScheduleMissing(t *testing.T) {
+	t.Parallel()
+	srv := executionsServer(t, "4.8.0-rc.2", http.StatusNotFound, `{"message":"Storage backup schedule not found."}`, nil)
 	defer srv.Close()
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
@@ -135,7 +169,25 @@ data "coolify_storage_backup_executions" "test" {
   storage_uuid     = "` + storUUID + `"
 }
 `,
-			ExpectError: regexp.MustCompile(`removed on Coolify next`),
+			ExpectError: regexp.MustCompile(`Storage backup schedule not found`),
+		}},
+	})
+}
+
+func TestStorageBackupExecutionsDataSource_PreviewUnmatched404(t *testing.T) {
+	t.Parallel()
+	srv := executionsServer(t, "4.8.0-rc.1", http.StatusNotFound, `{"message":"Not found."}`, nil)
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+data "coolify_storage_backup_executions" "test" {
+  application_uuid = "` + appUUID + `"
+  storage_uuid     = "` + storUUID + `"
+}
+`,
+			ExpectError: regexp.MustCompile(`does not serve the\s+storage backup execution list`),
 		}},
 	})
 }

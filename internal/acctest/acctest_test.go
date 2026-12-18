@@ -945,3 +945,119 @@ func (st *clearDomainsProbeAPI) handlePatchApp(w http.ResponseWriter, r *http.Re
 func (st *clearDomainsProbeAPI) handleDelete(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
+
+const volumeBackupExecutionsProbePath = "/api/v1/applications/tfaccprobe000000000000001/storages/tfaccprobe000000000000002/backups/executions"
+
+type volumeBackupExecutionsProbe struct {
+	called bool
+	path   string
+}
+
+// startVolumeBackupExecutionsProbe serves /version as plain text and the
+// executions probe URL. called is set only when that executions URL is hit.
+func startVolumeBackupExecutionsProbe(t *testing.T, version string, status int, body string) *volumeBackupExecutionsProbe {
+	t.Helper()
+	resetAccTestCaches()
+	t.Cleanup(resetAccTestCaches)
+
+	probe := &volumeBackupExecutionsProbe{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/version", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte(version))
+	})
+	mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, r *http.Request) {
+		probe.path = r.URL.Path
+		probe.called = true
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	t.Setenv("COOLIFY_ENDPOINT", srv.URL)
+	t.Setenv("COOLIFY_TOKEN", "test-token")
+	return probe
+}
+
+func requireVolumeBackupExecutionsProbe(t *testing.T, probe *volumeBackupExecutionsProbe) {
+	t.Helper()
+	if !probe.called {
+		t.Fatal("executions URL was not requested")
+	}
+	if probe.path != volumeBackupExecutionsProbePath {
+		t.Fatalf("executions probe path = %q, want %q", probe.path, volumeBackupExecutionsProbePath)
+	}
+}
+
+func TestAccTestSkipIfNoVolumeBackupExecutionsList_ControllerNotFoundContinues(t *testing.T) {
+	cases := []struct {
+		version string
+		body    string
+	}{
+		{"4.8.0-rc.1", `{"message":"Application not found."}`},
+		{"4.8.0-rc.1", `{"message":"Storage not found."}`},
+		{"4.8.0-rc.2", `{"message":"Application not found."}`},
+		{"4.8.0-rc.2", `{"message":"Storage not found."}`},
+	}
+	for _, tt := range cases {
+		t.Run(tt.version+" "+tt.body, func(t *testing.T) {
+			probe := startVolumeBackupExecutionsProbe(t, tt.version, http.StatusNotFound, tt.body)
+			t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "")
+			reached := false
+			t.Run("continue", func(t *testing.T) {
+				AccTestSkipIfNoVolumeBackupExecutionsList(t)
+				reached = true
+			})
+			if !reached {
+				t.Fatal("controller 404 must not skip")
+			}
+			requireVolumeBackupExecutionsProbe(t, probe)
+		})
+	}
+}
+
+func TestAccTestSkipIfNoVolumeBackupExecutionsList_UnmatchedSkipsUnderRequireTip(t *testing.T) {
+	cases := []struct {
+		version string
+		body    string
+	}{
+		{"4.8.0-rc.1", `{"message":"Not found."}`},
+		{"4.8.0-rc.1", ""},
+		{"4.8.0-rc.2", `{"message":"Not found."}`},
+		{"4.8.0-rc.2", ""},
+	}
+	for _, tt := range cases {
+		name := tt.version + " plain"
+		if tt.body == "" {
+			name = tt.version + " empty"
+		}
+		t.Run(name, func(t *testing.T) {
+			probe := startVolumeBackupExecutionsProbe(t, tt.version, http.StatusNotFound, tt.body)
+			t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "1")
+			reached := false
+			t.Run("skip", func(t *testing.T) {
+				AccTestSkipIfNoVolumeBackupExecutionsList(t)
+				reached = true
+			})
+			if reached {
+				t.Fatal("unmatched executions 404 must skip when COOLIFY_REQUIRE_TIP_APIS=1")
+			}
+			requireVolumeBackupExecutionsProbe(t, probe)
+		})
+	}
+}
+
+func TestAccTestSkipIfNoVolumeBackupExecutionsList_MethodNotAllowedSkips(t *testing.T) {
+	probe := startVolumeBackupExecutionsProbe(t, "4.8.0-rc.2", http.StatusMethodNotAllowed, `{"message":"Method not allowed."}`)
+	t.Setenv("COOLIFY_REQUIRE_TIP_APIS", "1")
+	reached := false
+	t.Run("skip", func(t *testing.T) {
+		AccTestSkipIfNoVolumeBackupExecutionsList(t)
+		reached = true
+	})
+	if reached {
+		t.Fatal("executions 405 must skip when COOLIFY_REQUIRE_TIP_APIS=1")
+	}
+	requireVolumeBackupExecutionsProbe(t, probe)
+}

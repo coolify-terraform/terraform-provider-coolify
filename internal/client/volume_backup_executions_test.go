@@ -10,29 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSupportsVolumeBackupExecutionsList(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		c    *Client
-		want bool
-	}{
-		{name: "nil", want: false},
-		{name: "empty", c: New("http://example.invalid", "t"), want: true},
-		{name: "4.7.11", c: versionedClient("4.7.11"), want: true},
-		{name: "4.1.2", c: versionedClient("4.1.2"), want: true},
-		{name: "4.8.0-rc.1", c: versionedClient("4.8.0-rc.1"), want: false},
-		{name: "4.8.0", c: versionedClient("4.8.0"), want: false},
-		{name: "nightly stamp", c: versionedClient("4.8.0-rc.1.20261216.1"), want: false},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, tt.c.SupportsVolumeBackupExecutionsList())
-		})
-	}
-}
-
 func versionedClient(ver string) *Client {
 	c := New("http://example.invalid", "t")
 	c.CoolifyVersion = ver
@@ -112,13 +89,99 @@ func TestListVolumeBackupExecutions_NotFoundBodies(t *testing.T) {
 	}
 }
 
-func TestListVolumeBackupExecutions_RemovedOnNext(t *testing.T) {
+func TestListVolumeBackupExecutions_PreviewCallsGET(t *testing.T) {
+	t.Parallel()
+	versions := []string{
+		"4.8.0",
+		"4.8.0-rc.1",
+		"4.8.0-rc.2",
+		"4.8.0-rc.1.20261216.1",
+	}
+	for _, ver := range versions {
+		t.Run(ver, func(t *testing.T) {
+			t.Parallel()
+			called := false
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				assert.Equal(t, "app-1", r.PathValue("app"))
+				assert.Equal(t, "stor-1", r.PathValue("storage"))
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{
+					"uuid":"sched-1","storage_uuid":"stor-1","message_included":true,
+					"page":1,"per_page":50,"total":1,
+					"executions":[
+						{"uuid":"run-1","status":"success","size":9,"filename":"a.tar","s3_uploaded":false,"local_storage_deleted":false,"s3_storage_deleted":false,"created_at":"2026-12-16T02:00:00Z","finished_at":"2026-12-16T02:01:00Z","message":"ok"}
+					]
+				}`))
+			})
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			c := versionedClient(ver)
+			c.BaseURL = srv.URL
+			got, err := c.ListVolumeBackupExecutions(context.Background(), "applications", "app-1", "stor-1", nil, nil)
+			require.NoError(t, err)
+			assert.True(t, called)
+			assert.Equal(t, "sched-1", got.UUID)
+			assert.True(t, got.MessageIncluded)
+			require.Len(t, got.Executions, 1)
+			assert.Equal(t, "run-1", got.Executions[0].UUID)
+			require.NotNil(t, got.Executions[0].Size)
+			assert.Equal(t, int64(9), *got.Executions[0].Size)
+			require.NotNil(t, got.Executions[0].Message)
+			assert.Equal(t, "ok", *got.Executions[0].Message)
+		})
+	}
+}
+
+func TestListVolumeBackupExecutions_PreviewController404(t *testing.T) {
+	t.Parallel()
+	versions := []string{"4.8.0-rc.1", "4.8.0-rc.2"}
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "resource", body: `{"message":"Resource not found."}`, want: "Resource not found."},
+		{name: "storage", body: `{"message":"Storage not found."}`, want: "Storage not found."},
+		{name: "schedule", body: `{"message":"Storage backup schedule not found."}`, want: "Storage backup schedule not found."},
+	}
+	for _, ver := range versions {
+		for _, tt := range cases {
+			t.Run(ver+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+				called := false
+				mux := http.NewServeMux()
+				mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, _ *http.Request) {
+					called = true
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(tt.body))
+				})
+				srv := httptest.NewServer(mux)
+				defer srv.Close()
+				c := versionedClient(ver)
+				c.BaseURL = srv.URL
+				_, err := c.ListVolumeBackupExecutions(context.Background(), "applications", "app-1", "stor-1", nil, nil)
+				require.Error(t, err)
+				assert.True(t, called)
+				assert.True(t, IsNotFound(err))
+				assert.Contains(t, err.Error(), tt.want)
+				assert.NotContains(t, err.Error(), "does not serve")
+			})
+		}
+	}
+}
+
+func TestListVolumeBackupExecutions_PreviewUnmatched404(t *testing.T) {
 	t.Parallel()
 	called := false
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/applications/{app}/storages/{storage}/backups/executions", func(w http.ResponseWriter, _ *http.Request) {
 		called = true
-		http.Error(w, `{"message":"should not be called"}`, http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"Not found."}`))
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -126,8 +189,8 @@ func TestListVolumeBackupExecutions_RemovedOnNext(t *testing.T) {
 	c.BaseURL = srv.URL
 	_, err := c.ListVolumeBackupExecutions(context.Background(), "applications", "app-1", "stor-1", nil, nil)
 	require.Error(t, err)
-	assert.False(t, called)
-	assert.Contains(t, err.Error(), "removed on Coolify next")
+	assert.True(t, called)
+	assert.Contains(t, err.Error(), "does not serve")
 	assert.False(t, IsNotFound(err))
 }
 

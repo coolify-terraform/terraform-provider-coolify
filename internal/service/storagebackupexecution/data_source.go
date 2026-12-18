@@ -63,8 +63,10 @@ const listDescription = "Reads one page of storage backup runs for an applicatio
 	"Omitted `page` and `per_page` stay out of the query. Coolify then uses page 1 and 50 per page. " +
 	"`pagination` is the page Coolify returned. `pagination.total` can be larger than the length of `executions`. " +
 	"The provider does not request later pages.\n\n" +
-	"Coolify next (preview `4.8.0-rc.1`) removed the route. The provider does not call it when `/api/v1/version` parses as `4.8.0` or newer, and the read fails with that reason.\n\n" +
-	"Git tag `v4.7.11` (CDN stable, image `latest`) does not register the route. A `4.7.11` version string still attempts the GET, because current main reports `4.7.11` and does have the route. An unmatched 404 fails the read. It does not become an empty list.\n\n" +
+	"The provider calls `GET .../storages/{storage_uuid}/backups/executions` on every reported version, including 4.8.x. " +
+	"A Coolify build that answers with an unmatched 404 does not serve the list. The read fails. It does not become an empty list. " +
+	"Git tag `v4.7.11` (CDN stable, image `latest`) does not register the route. Current main reports `4.7.11` and does have the route. " +
+	"Tag `v4.8.0-rc.1` removed the route and tag `v4.8.0-rc.2` restored the same JSON, so a version string is not used to skip the call.\n\n" +
 	"`message` is present only when the token has `read:sensitive` or root. `message_included` is that decision."
 
 // NewDataSource returns the storage backup execution list.
@@ -81,7 +83,7 @@ func (d *listDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 		vals := []validator.String{validate.UUID()}
 		vals = append(vals, extra...)
 		return schema.StringAttribute{
-			MarkdownDescription: desc + " The read fails on Coolify next and on git tag v4.7.11.",
+			MarkdownDescription: desc + " The read fails when the build answers with an unmatched 404. Git tag v4.7.11 does not register the route.",
 			Optional:            true,
 			Validators:          vals,
 		}
