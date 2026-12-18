@@ -108,7 +108,7 @@ func (d *scheduledTaskListDataSource) Read(ctx context.Context, req datasource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown() {
+	if scheduledTaskListParentUnknown(config) {
 		return
 	}
 
@@ -189,4 +189,8 @@ func (d *scheduledTaskListDataSource) Read(ctx context.Context, req datasource.R
 	config.Tasks = items
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
+}
+
+func scheduledTaskListParentUnknown(config scheduledTaskListModel) bool {
+	return config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown()
 }
