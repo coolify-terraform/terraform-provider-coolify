@@ -739,11 +739,12 @@ func AccTestSkipIfNoVolumeBackupAPI(t *testing.T) {
 }
 
 // AccTestSkipIfNoVolumeBackupExecutionsList skips when this Coolify build
-// cannot list storage backup runs. Preview (4.8.0 and newer, including
-// 4.8.0-rc.1) removed the route, so the skip is t.Skip and does not fail
-// when COOLIFY_REQUIRE_TIP_APIS=1. Tag v4.7.11 and older answer the GET
-// with an unmatched 404. A controller 404 for a fake parent means the
-// route exists and the test should run.
+// cannot list storage backup runs. The probe is the signal, including on
+// preview. Tag v4.7.11 and older answer the GET with an unmatched 404.
+// A preview image that lacks the controller does the same. That unmatched
+// 404 is t.Skip and does not fail when COOLIFY_REQUIRE_TIP_APIS=1.
+// A controller 404 for a fake parent means the route exists and the test
+// should run.
 func AccTestSkipIfNoVolumeBackupExecutionsList(t *testing.T) {
 	t.Helper()
 	TestAccPreCheck(t)
@@ -754,10 +755,6 @@ func AccTestSkipIfNoVolumeBackupExecutionsList(t *testing.T) {
 	ver, err := c.GetVersion(ctx)
 	if err != nil {
 		accTestMissingFeature(t, "storage backup execution list probe could not read /api/v1/version: %v", err)
-		return
-	}
-	if client.IsVersionAtLeast(ver, "4.8.0") {
-		t.Skipf("Coolify %s removed GET .../storages/{uuid}/backups/executions (next / preview). The list is not a tip API.", ver)
 		return
 	}
 
@@ -785,7 +782,7 @@ func AccTestSkipIfNoVolumeBackupExecutionsList(t *testing.T) {
 		if isControllerResourceNotFound(msg) {
 			return
 		}
-		t.Skipf("Coolify %s has no storage backup execution list (HTTP 404). Git tag v4.7.11 and older do not. Body: %s", ver, truncateForSkip(string(body), 200))
+		t.Skipf("Coolify %s has no storage backup execution list (unmatched HTTP 404). Git tag v4.7.11 and a preview image without the controller do not. Body: %s", ver, truncateForSkip(string(body), 200))
 	case http.StatusMethodNotAllowed:
 		t.Skipf("Coolify %s has no storage backup execution list (HTTP 405).", ver)
 	default:

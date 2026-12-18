@@ -11,7 +11,7 @@ import (
 
 // VolumeBackupExecutionList is one page of GET
 // /{parent}/{uuid}/storages/{storage_uuid}/backups/executions.
-// The route exists on Coolify main after tag v4.7.11. next removes it.
+// An unmatched 404 means this build does not serve the route.
 type VolumeBackupExecutionList struct {
 	UUID            string                  `json:"uuid"`
 	StorageUUID     string                  `json:"storage_uuid"`
@@ -39,17 +39,9 @@ type VolumeBackupExecution struct {
 }
 
 // ListVolumeBackupExecutions reads one page of storage backup runs.
-// page and perPage nil omit those query keys. A version that parses as
-// 4.8.0 or newer is refused before HTTP. An unmatched 404 is a missing
-// route, not a missing object.
+// page and perPage nil omit those query keys. The provider always calls
+// the route. An unmatched 404 is a missing route, not a missing object.
 func (c *Client) ListVolumeBackupExecutions(ctx context.Context, parentType, parentUUID, storageUUID string, page, perPage *int64) (*VolumeBackupExecutionList, error) {
-	if !c.SupportsVolumeBackupExecutionsList() {
-		ver := ""
-		if c != nil {
-			ver = c.CoolifyVersion
-		}
-		return nil, volumeBackupExecutionsRemoved(ver)
-	}
 	if err := validateParentType(parentType); err != nil {
 		return nil, fmt.Errorf("listing volume backup executions: %w", err)
 	}
@@ -111,13 +103,6 @@ func isVolumeBackupExecutionObjectMissing(msgLower string) bool {
 		}
 	}
 	return false
-}
-
-func volumeBackupExecutionsRemoved(version string) error {
-	if strings.TrimSpace(version) == "" {
-		version = "unknown"
-	}
-	return fmt.Errorf("storage backup execution list was removed on Coolify next (preview 4.8.0-rc.1 and newer; server reported %s). The provider does not call GET .../backups/executions", version)
 }
 
 func volumeBackupExecutionsAbsent(version string) error {

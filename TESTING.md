@@ -464,7 +464,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_notification_webhook` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_notification_ntfy` | Yes | Team singleton; Coolify >= v4.8.0 |
 | `coolify_notification_gotify` | Yes | Team singleton. Skips below 4.8.0 and when GET /notifications/gotify is an unmatched 404 |
-| `coolify_storage_backup_executions` | Yes | Skips on preview and on builds whose probe 404 is unmatched. Runs when the controller answers `Resource not found` for a fake parent |
+| `coolify_storage_backup_executions` | Yes | Skips when the probe 404 is unmatched, including a preview image that lacks the controller. Runs when the controller answers `Resource not found` for a fake parent |
 | `coolify_notification_pushover` | Yes | Team singleton; Coolify >= v4.3.0 |
 | `coolify_gitlab_app` | Unit | Requires Coolify >= v4.3.0 |
 | `coolify_gitlab_apps` | Unit | Requires Coolify >= v4.3.0 |

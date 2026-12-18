@@ -334,7 +334,7 @@ application, null uses the server setting. `none` turns the resolver off.
 
 ## Storage backup execution list
 
-`data.coolify_storage_backup_executions` reads one page of runs for a volume backup schedule. Coolify `main` HEAD has `GET .../storages/{storage_uuid}/backups/executions` and still reports `4.7.11`. Git tag `v4.7.11` does not register the route. Coolify `next` (preview `4.8.0-rc.1`) removed it. The provider does not call the route when the reported version parses as `4.8.0` or newer. On older strings it attempts the GET. An unmatched 404 fails the read. It does not become an empty list. Preview acceptance skips. Stable `latest` and the 4.1.2 floor skip when the probe 404 does not name a resource.
+`data.coolify_storage_backup_executions` reads one page of runs for a volume backup schedule. The provider calls `GET .../storages/{storage_uuid}/backups/executions` on every reported version, including 4.8.x. A Coolify build that answers with an unmatched 404 does not serve the list. The read fails. It does not become an empty list. Git tag `v4.7.11` does not register the route. Current main reports `4.7.11` and does have the route. Tag `v4.8.0-rc.1` removed the route and tag `v4.8.0-rc.2` restored the same JSON. Acceptance skips when the probe 404 does not name a resource. That covers a preview image that lacks the controller, stable `latest`, and the 4.1.2 floor.
 
 `coolify_service_application` configures an application the compose service already created. Fields that older Coolify accepts, such as `url` and `description`, are still sent. There is no DELETE for this object. Destroy drops Terraform state and leaves the container and its URL in place.
 

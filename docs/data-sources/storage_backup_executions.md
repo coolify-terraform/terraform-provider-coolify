@@ -5,8 +5,7 @@ subcategory: ""
 description: |-
   Reads one page of storage backup runs for an application, database, or service volume. This is not coolify_backup_executions (database dump history) and it does not create runs.
   Omitted page and per_page stay out of the query. Coolify then uses page 1 and 50 per page. pagination is the page Coolify returned. pagination.total can be larger than the length of executions. The provider does not request later pages.
-  Coolify next (preview 4.8.0-rc.1) removed the route. The provider does not call it when /api/v1/version parses as 4.8.0 or newer, and the read fails with that reason.
-  Git tag v4.7.11 (CDN stable, image latest) does not register the route. A 4.7.11 version string still attempts the GET, because current main reports 4.7.11 and does have the route. An unmatched 404 fails the read. It does not become an empty list.
+  The provider calls GET .../storages/{storage_uuid}/backups/executions on every reported version, including 4.8.x. A Coolify build that answers with an unmatched 404 does not serve the list. The read fails. It does not become an empty list. Git tag v4.7.11 (CDN stable, image latest) does not register the route. Current main reports 4.7.11 and does have the route. Tag v4.8.0-rc.1 removed the route and tag v4.8.0-rc.2 restored the same JSON, so a version string is not used to skip the call.
   message is present only when the token has read:sensitive or root. message_included is that decision.
 ---
 
@@ -16,9 +15,7 @@ Reads one page of storage backup runs for an application, database, or service v
 
 Omitted `page` and `per_page` stay out of the query. Coolify then uses page 1 and 50 per page. `pagination` is the page Coolify returned. `pagination.total` can be larger than the length of `executions`. The provider does not request later pages.
 
-Coolify next (preview `4.8.0-rc.1`) removed the route. The provider does not call it when `/api/v1/version` parses as `4.8.0` or newer, and the read fails with that reason.
-
-Git tag `v4.7.11` (CDN stable, image `latest`) does not register the route. A `4.7.11` version string still attempts the GET, because current main reports `4.7.11` and does have the route. An unmatched 404 fails the read. It does not become an empty list.
+The provider calls `GET .../storages/{storage_uuid}/backups/executions` on every reported version, including 4.8.x. A Coolify build that answers with an unmatched 404 does not serve the list. The read fails. It does not become an empty list. Git tag `v4.7.11` (CDN stable, image `latest`) does not register the route. Current main reports `4.7.11` and does have the route. Tag `v4.8.0-rc.1` removed the route and tag `v4.8.0-rc.2` restored the same JSON, so a version string is not used to skip the call.
 
 `message` is present only when the token has `read:sensitive` or root. `message_included` is that decision.
 
@@ -26,8 +23,8 @@ Git tag `v4.7.11` (CDN stable, image `latest`) does not register the route. A `4
 
 ```terraform
 # One page of storage backup runs.
-# Current Coolify main reports 4.7.11 and has this route. Git tag v4.7.11 does not.
-# Coolify next (preview 4.8.0-rc.1) removed it. An unmatched 404 fails the read.
+# The provider calls GET .../storages/{uuid}/backups/executions on every reported version.
+# A Coolify build that answers with an unmatched 404 does not serve the list.
 data "coolify_storage_backup_executions" "app" {
   application_uuid = "550e8400-e29b-41d4-a716-446655440000"
   storage_uuid     = "550e8400-e29b-41d4-a716-446655440001"
@@ -44,11 +41,11 @@ data "coolify_storage_backup_executions" "app" {
 
 ### Optional
 
-- `application_uuid` (String) UUID of the application that owns the storage. Exactly one of `application_uuid`, `service_uuid`, or `database_uuid`. The read fails on Coolify next and on git tag v4.7.11.
-- `database_uuid` (String) UUID of the database that owns the storage. Exactly one parent UUID. The read fails on Coolify next and on git tag v4.7.11.
+- `application_uuid` (String) UUID of the application that owns the storage. Exactly one of `application_uuid`, `service_uuid`, or `database_uuid`. The read fails when the build answers with an unmatched 404. Git tag v4.7.11 does not register the route.
+- `database_uuid` (String) UUID of the database that owns the storage. Exactly one parent UUID. The read fails when the build answers with an unmatched 404. Git tag v4.7.11 does not register the route.
 - `page` (Number) Page to request, starting at 1. Omit this to leave Coolify's default of 1 out of the query.
 - `per_page` (Number) Page size, from 1 to 100. Omit this to leave Coolify's default of 50 out of the query.
-- `service_uuid` (String) UUID of the service that owns the storage. Exactly one parent UUID. The read fails on Coolify next and on git tag v4.7.11.
+- `service_uuid` (String) UUID of the service that owns the storage. Exactly one parent UUID. The read fails when the build answers with an unmatched 404. Git tag v4.7.11 does not register the route.
 
 ### Read-Only
 
