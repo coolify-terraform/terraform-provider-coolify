@@ -75,6 +75,9 @@ func (d *ds) Read(ctx context.Context, req datasource.ReadRequest, resp *datasou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if plan.DatabaseUUID.IsUnknown() {
+		return
+	}
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_database_metrics"})
 	got, err := d.client.GetDatabaseMetrics(ctx, plan.DatabaseUUID.ValueString(), metricQuery(plan.Minutes, plan.From, plan.To))
 	if err != nil {

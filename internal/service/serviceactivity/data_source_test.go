@@ -3,6 +3,7 @@ package serviceactivity_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -35,4 +36,36 @@ data "coolify_service_activity" "test" {
 			),
 		}},
 	})
+}
+
+func TestServiceActivityDataSource_UnknownSkipsRead(t *testing.T) {
+	t.Parallel()
+	var called atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		called.Store(true)
+		t.Errorf("API requested while argument is unknown: %s", r.URL.RequestURI())
+		http.Error(w, `{"message":"must not be read"}`, http.StatusInternalServerError)
+	})
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+resource "terraform_data" "ref" {
+  input = "11111111-1111-4111-8111-111111111111"
+}
+
+data "coolify_service_activity" "test" {
+  service_uuid = terraform_data.ref.output
+  activity_id  = 1
+}`,
+		}},
+	})
+	if called.Load() {
+		t.Fatalf("API requested while argument is unknown")
+	}
 }

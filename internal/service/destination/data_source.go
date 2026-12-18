@@ -58,6 +58,9 @@ func (d *destinationDataSource) Read(ctx context.Context, req datasource.ReadReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.UUID.IsUnknown() {
+		return
+	}
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_destination"})
 	got, err := d.client.GetDestination(ctx, config.UUID.ValueString())
 	if err != nil {

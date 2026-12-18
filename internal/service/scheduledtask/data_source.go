@@ -108,6 +108,9 @@ func (d *scheduledTaskListDataSource) Read(ctx context.Context, req datasource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown() {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_scheduled_tasks"})
 

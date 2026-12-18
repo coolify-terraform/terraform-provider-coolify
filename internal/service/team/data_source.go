@@ -59,6 +59,9 @@ func (d *teamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ID.IsUnknown() {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_team"})
 

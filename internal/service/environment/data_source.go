@@ -81,6 +81,9 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ProjectUUID.IsUnknown() || config.Name.IsUnknown() {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_environment"})
 

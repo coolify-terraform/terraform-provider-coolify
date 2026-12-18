@@ -47,6 +47,9 @@ func (d *cloudInitDS) Read(ctx context.Context, req datasource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if data.UUID.IsUnknown() {
+		return
+	}
 	got, err := d.client.GetCloudInitScript(ctx, data.UUID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading cloud-init script", fmt.Sprintf("%s: %s", data.UUID.ValueString(), err))
