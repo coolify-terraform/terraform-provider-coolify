@@ -56,8 +56,10 @@ func (d *gitlabAppDS) Read(ctx context.Context, req datasource.ReadRequest, resp
 	switch {
 	case !data.ID.IsNull() && !data.ID.IsUnknown() && data.ID.ValueInt64() != 0:
 		got, err = d.client.GetGitLabApp(ctx, data.ID.ValueInt64())
-	case !data.UUID.IsNull() && data.UUID.ValueString() != "":
+	case !data.UUID.IsNull() && !data.UUID.IsUnknown() && data.UUID.ValueString() != "":
 		got, err = d.client.GetGitLabAppByUUID(ctx, data.UUID.ValueString())
+	case data.ID.IsUnknown() || data.UUID.IsUnknown():
+		return
 	default:
 		resp.Diagnostics.AddError("Invalid configuration", "set id or uuid")
 		return

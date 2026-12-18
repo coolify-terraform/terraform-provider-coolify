@@ -42,6 +42,9 @@ func (d *tagDataSource) Read(ctx context.Context, req datasource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if data.UUID.IsUnknown() {
+		return
+	}
 	got, err := d.client.GetTag(ctx, data.UUID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading tag", fmt.Sprintf("tag %s: %s", data.UUID.ValueString(), err))

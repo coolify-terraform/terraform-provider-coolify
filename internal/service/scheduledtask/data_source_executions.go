@@ -104,6 +104,9 @@ func (d *taskExecutionsDataSource) Read(ctx context.Context, req datasource.Read
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown() || config.TaskUUID.IsUnknown() {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_task_executions"})
 

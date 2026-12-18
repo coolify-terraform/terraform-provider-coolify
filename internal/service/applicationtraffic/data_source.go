@@ -68,6 +68,9 @@ func (d *ds) Read(ctx context.Context, req datasource.ReadRequest, resp *datasou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if plan.ApplicationUUID.IsUnknown() {
+		return
+	}
 	window := ""
 	if !plan.Range.IsNull() && !plan.Range.IsUnknown() {
 		window = plan.Range.ValueString()

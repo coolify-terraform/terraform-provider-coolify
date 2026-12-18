@@ -71,6 +71,9 @@ func (d *dataSource) Read(ctx context.Context, req datasource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if cfg.ServerUUID.IsUnknown() {
+		return
+	}
 	if err := requireRegistryAPI(d.client); err != nil {
 		resp.Diagnostics.AddError("Docker registry list requires Coolify 4.4", err.Error())
 		return

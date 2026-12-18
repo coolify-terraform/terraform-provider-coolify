@@ -70,6 +70,9 @@ func (d *listDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ServiceUUID.IsUnknown() {
+		return
+	}
 	if !requireServiceApplicationRoute(d.client, &resp.Diagnostics) {
 		return
 	}

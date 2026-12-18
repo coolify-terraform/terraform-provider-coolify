@@ -108,6 +108,9 @@ func (d *scheduledTaskListDataSource) Read(ctx context.Context, req datasource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if scheduledTaskListParentUnknown(config) {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_scheduled_tasks"})
 
@@ -186,4 +189,8 @@ func (d *scheduledTaskListDataSource) Read(ctx context.Context, req datasource.R
 	config.Tasks = items
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
+}
+
+func scheduledTaskListParentUnknown(config scheduledTaskListModel) bool {
+	return config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown()
 }

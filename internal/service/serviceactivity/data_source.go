@@ -65,6 +65,9 @@ func (d *ds) Read(ctx context.Context, req datasource.ReadRequest, resp *datasou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if plan.ServiceUUID.IsUnknown() || plan.ActivityID.IsUnknown() {
+		return
+	}
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_service_activity"})
 	got, err := d.client.GetServiceActivity(ctx, plan.ServiceUUID.ValueString(), plan.ActivityID.ValueInt64())
 	if err != nil {

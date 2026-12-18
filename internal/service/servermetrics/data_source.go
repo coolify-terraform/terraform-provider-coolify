@@ -83,6 +83,9 @@ func (d *ds) Read(ctx context.Context, req datasource.ReadRequest, resp *datasou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if plan.ServerUUID.IsUnknown() {
+		return
+	}
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_server_metrics"})
 	q := metricQuery(plan.Minutes, plan.From, plan.To)
 	if !plan.Types.IsNull() && !plan.Types.IsUnknown() {
