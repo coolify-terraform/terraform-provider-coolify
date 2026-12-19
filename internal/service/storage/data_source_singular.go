@@ -98,6 +98,9 @@ func (d *storageDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if config.ApplicationUUID.IsUnknown() || config.ServiceUUID.IsUnknown() || config.DatabaseUUID.IsUnknown() || config.UUID.IsUnknown() {
+		return
+	}
 
 	tflog.Debug(ctx, "reading data source", map[string]interface{}{"data_source_type": "coolify_storage"})
 
