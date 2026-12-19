@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"sync/atomic"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
@@ -177,4 +179,110 @@ data "coolify_storage" "test" {
 			},
 		},
 	})
+}
+
+func TestStorageDataSource_UnknownParentSkipsRead(t *testing.T) {
+	t.Parallel()
+	for _, parent := range []string{"application_uuid", "service_uuid", "database_uuid"} {
+		t.Run(parent, func(t *testing.T) {
+			t.Parallel()
+			assertStorageReadSkipsAPI(t, `
+resource "terraform_data" "ref" {
+  input = "11111111-1111-4111-8111-111111111111"
+}
+
+data "coolify_storage" "test" {
+  uuid             = "22222222-2222-4222-8222-222222222222"
+  `+parent+` = terraform_data.ref.output
+}`)
+		})
+	}
+}
+
+func TestStorageDataSource_UnknownUUIDSkipsRead(t *testing.T) {
+	t.Parallel()
+	assertStorageReadSkipsAPI(t, `
+resource "terraform_data" "ref" {
+  input = "11111111-1111-4111-8111-111111111111"
+}
+
+data "coolify_storage" "test" {
+  uuid             = terraform_data.ref.output
+  application_uuid = "cccc0001-0001-4000-8000-000000000001"
+}`)
+}
+
+func TestStorageDataSource_NullParent(t *testing.T) {
+	t.Parallel()
+	var called atomic.Bool
+	srv := storageRejectingServer(t, &called)
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+data "coolify_storage" "test" {
+  uuid = "11111111-1111-4111-8111-111111111111"
+}
+`,
+			ExpectError: regexp.MustCompile(`No attribute specified when one \(and only one\)`),
+		}},
+	})
+	if called.Load() {
+		t.Fatal("API requested for null parent")
+	}
+}
+
+func TestStorageDataSource_EmptyParent(t *testing.T) {
+	t.Parallel()
+	var called atomic.Bool
+	srv := storageRejectingServer(t, &called)
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			Config: acctest.ProviderBlockForURL(srv.URL) + `
+data "coolify_storage" "test" {
+  uuid             = "11111111-1111-4111-8111-111111111111"
+  application_uuid = ""
+}
+`,
+			ExpectError: acctest.UUIDValidationError(),
+		}},
+	})
+	if called.Load() {
+		t.Fatal("API requested for empty parent")
+	}
+}
+
+func assertStorageReadSkipsAPI(t *testing.T, config string) {
+	t.Helper()
+	var called atomic.Bool
+	srv := storageRejectingServer(t, &called)
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config:             acctest.ProviderBlockForURL(srv.URL) + config,
+		}},
+	})
+	if called.Load() {
+		t.Fatal("API requested while argument is unknown")
+	}
+}
+
+func storageRejectingServer(t *testing.T, called *atomic.Bool) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		called.Store(true)
+		t.Errorf("API requested: %s", r.URL.RequestURI())
+		http.Error(w, `{"message":"must not be read"}`, http.StatusInternalServerError)
+	})
+	return httptest.NewServer(acctest.WithVersionEndpoint(mux))
 }
