@@ -3,12 +3,12 @@
 page_title: "coolify_server_sentinel Resource - coolify"
 subcategory: ""
 description: |-
-  Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH /servers/{uuid}/sentinel). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
+  Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH /servers/{uuid}/sentinel). Pull mode and container log archive require Coolify >= v4.8.0. is_build_server_sentinel_enabled is on Coolify next after 2026-12-22 and is not in tag v4.8.0-rc.2. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
 ---
 
 # coolify_server_sentinel (Resource)
 
-Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
+Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. `is_build_server_sentinel_enabled` is on Coolify next after 2026-12-22 and is not in tag v4.8.0-rc.2. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.
 
 ## Example Usage
 
@@ -19,6 +19,9 @@ resource "coolify_server_sentinel" "example" {
 
   # Other Sentinel settings are left as Coolify stored them.
   # An omitted value keeps the last applied value.
+  #
+  # is_build_server_sentinel_enabled = true
+  # Coolify next after 2026-12-22. Tag v4.8.0-rc.2 rejects this key.
 }
 ```
 
@@ -33,6 +36,7 @@ resource "coolify_server_sentinel" "example" {
 
 - `geoip_maxmind_license_key` (String, Sensitive) MaxMind license key for GeoIP database downloads. Preserved on refresh when GET omits it. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write. After import, keep the key in configuration; GET typically hides it unless the token has read:sensitive.
 - `geoip_refresh_days` (Number) How often Sentinel refreshes the GeoIP database, in days. Coolify default is `30`. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.
+- `is_build_server_sentinel_enabled` (Boolean) Run Sentinel on this server while its role is build. Coolify's stored default is false. When this is true, a build server starts Sentinel and can collect metrics. When it is false, changing the server role to build turns Sentinel and metrics off. The key is on Coolify next after 2026-12-22 (coollabsio/coolify#13013). It is not in tag v4.8.0-rc.2 or on main. Preview images still report 4.8.0-rc.2, so the provider sends the key when the reported version is at least v4.8.0 and this attribute is set. Tag v4.8.0-rc.2 then returns an extra-key 422. Setting it before v4.8.0 fails the apply before the request.
 - `is_container_log_archive_enabled` (Boolean) Keep logs of Coolify-managed containers after the container is removed. Coolify's stored default is true. Size and retention limits need Sentinel 1.1.8 or later. Changing it restarts Sentinel. Requires Coolify >= v4.8.0. Setting this on an older instance fails the apply.
 - `is_geoip_enabled` (Boolean) Whether GeoIP lookup is enabled for Sentinel traffic. Coolify default is `true`. Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write.
 - `is_metrics_enabled` (Boolean)

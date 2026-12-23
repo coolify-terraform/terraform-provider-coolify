@@ -269,6 +269,44 @@ func TestClient_UpdateServerSentinel_VersionGatesTraffic(t *testing.T) {
 	})
 }
 
+func TestClient_UpdateServerSentinel_BuildServerSentinel(t *testing.T) {
+	t.Parallel()
+	on := true
+	input := ServerSentinel{IsBuildServerSentinelEnabled: &on}
+
+	t.Run("rejects before 4.8", func(t *testing.T) {
+		t.Parallel()
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(srv.Close)
+		c := New(srv.URL, "test-token")
+		c.CoolifyVersion = "4.7.13"
+		_, err := c.UpdateServerSentinel(context.Background(), testServerUUID, input)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "is_build_server_sentinel_enabled")
+		assert.False(t, called)
+	})
+
+	t.Run("sends on reported 4.8", func(t *testing.T) {
+		t.Parallel()
+		var body map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(ServerSentinel{IsBuildServerSentinelEnabled: &on})
+		}))
+		t.Cleanup(srv.Close)
+		c := New(srv.URL, "test-token")
+		c.CoolifyVersion = "4.8.0-rc.2"
+		_, err := c.UpdateServerSentinel(context.Background(), testServerUUID, input)
+		require.NoError(t, err)
+		assert.Equal(t, true, body["is_build_server_sentinel_enabled"])
+	})
+}
+
 func TestClient_UpdateServerSentinel_VersionGatesTrafficIPMode(t *testing.T) {
 	t.Parallel()
 
