@@ -167,6 +167,11 @@ type ServerSentinel struct {
 	// Coolify >= v4.8.0. UpdateServerSentinel rejects these when the
 	// instance is older. Pull default is false. Log archive default is true.
 	// File size default is 10 MB, total 1024 MB, retention 7 days.
+	// IsBuildServerSentinelEnabled is Coolify next after 2026-12-22
+	// (coollabsio/coolify#13013). Default false. Not in tag v4.8.0-rc.2
+	// or on main. Preview still reports 4.8.0-rc.2, so a reported
+	// version of at least 4.8.0 sends the key. That tag extra-key 422s it.
+	IsBuildServerSentinelEnabled *bool  `json:"is_build_server_sentinel_enabled,omitempty"`
 	IsSentinelPullEnabled        *bool  `json:"is_sentinel_pull_enabled,omitempty"`
 	IsContainerLogArchiveEnabled *bool  `json:"is_container_log_archive_enabled,omitempty"`
 	LogArchiveMaxFileMB          *int64 `json:"log_archive_max_file_mb,omitempty"`
@@ -207,6 +212,7 @@ func sentinelWriteEmpty(in ServerSentinel) bool {
 		in.GeoIPRefreshDays == nil &&
 		in.GeoIPMaxMindLicenseKey == "" &&
 		in.TrafficIPMode == "" &&
+		in.IsBuildServerSentinelEnabled == nil &&
 		in.IsSentinelPullEnabled == nil &&
 		in.IsContainerLogArchiveEnabled == nil &&
 		in.LogArchiveMaxFileMB == nil &&
@@ -218,13 +224,16 @@ func (c *Client) rejectSentinelCoolify48(in ServerSentinel) error {
 	if c.SupportsCoolify48() {
 		return nil
 	}
-	if in.IsSentinelPullEnabled == nil && in.IsContainerLogArchiveEnabled == nil &&
-		in.LogArchiveMaxFileMB == nil && in.LogArchiveMaxTotalMB == nil && in.LogArchiveRetentionDays == nil {
-		return nil
-	}
 	ver := "unknown"
 	if c != nil && c.CoolifyVersion != "" {
 		ver = c.CoolifyVersion
+	}
+	if in.IsBuildServerSentinelEnabled != nil {
+		return fmt.Errorf("this Coolify instance (%s) does not accept is_build_server_sentinel_enabled (Coolify next after 2026-12-22; not in tag v4.8.0-rc.2)", ver)
+	}
+	if in.IsSentinelPullEnabled == nil && in.IsContainerLogArchiveEnabled == nil &&
+		in.LogArchiveMaxFileMB == nil && in.LogArchiveMaxTotalMB == nil && in.LogArchiveRetentionDays == nil {
+		return nil
 	}
 	return fmt.Errorf("this Coolify instance (%s) does not accept Sentinel pull or container log archive fields (added in Coolify v4.8.0)", ver)
 }

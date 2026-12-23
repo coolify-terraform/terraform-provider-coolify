@@ -47,6 +47,7 @@ type model struct {
 	GeoIPRefreshDays                  types.Int64  `tfsdk:"geoip_refresh_days"`
 	GeoIPMaxMindLicenseKey            types.String `tfsdk:"geoip_maxmind_license_key"`
 	TrafficIPMode                     types.String `tfsdk:"traffic_ip_mode"`
+	IsBuildServerSentinelEnabled      types.Bool   `tfsdk:"is_build_server_sentinel_enabled"`
 	IsSentinelPullEnabled             types.Bool   `tfsdk:"is_sentinel_pull_enabled"`
 	IsContainerLogArchiveEnabled      types.Bool   `tfsdk:"is_container_log_archive_enabled"`
 	LogArchiveMaxFileMB               types.Int64  `tfsdk:"log_archive_max_file_mb"`
@@ -62,7 +63,7 @@ func (r *res) Metadata(_ context.Context, req resource.MetadataRequest, resp *re
 
 func (r *res) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.",
+		MarkdownDescription: "Manages Coolify Sentinel (host metrics agent) settings for a server. Requires Coolify >= v4.3.0 (GET/PATCH `/servers/{uuid}/sentinel`). Pull mode and container log archive require Coolify >= v4.8.0. `is_build_server_sentinel_enabled` is on Coolify next after 2026-12-22 and is not in tag v4.8.0-rc.2. Destroy tries to set is_sentinel_enabled to false; newer Coolify extra-key 422s that field (Sentinel is mandatory on regular servers) and destroy then only drops state. An omitted setting keeps the last applied value and does not show as known after apply.",
 		Attributes:          sentinelAttributes(),
 	}
 }
@@ -172,7 +173,8 @@ func sentinelAttributes() map[string]schema.Attribute {
 				"Requires Coolify >= 4.4 (not in tag v4.3.23 or v4.4-rc.1). Against older instances the provider omits it on write. " +
 				"After import, keep the key in configuration; GET typically hides it unless the token has read:sensitive.",
 		},
-		"traffic_ip_mode": trafficIPModeAttribute(),
+		"traffic_ip_mode":                  trafficIPModeAttribute(),
+		"is_build_server_sentinel_enabled": buildServerSentinelAttribute(),
 		"is_sentinel_pull_enabled": schema.BoolAttribute{
 			Optional: true,
 			Computed: true,
@@ -213,6 +215,21 @@ func sentinelAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			Validators:    []validator.Int64{int64validator.Between(1, 365)},
 		},
+	}
+}
+
+func buildServerSentinelAttribute() schema.BoolAttribute {
+	return schema.BoolAttribute{
+		Optional: true,
+		Computed: true,
+		MarkdownDescription: "Run Sentinel on this server while its role is build. Coolify's stored default is false. " +
+			"When this is true, a build server starts Sentinel and can collect metrics. " +
+			"When it is false, changing the server role to build turns Sentinel and metrics off. " +
+			"The key is on Coolify next after 2026-12-22 (coollabsio/coolify#13013). " +
+			"It is not in tag v4.8.0-rc.2 or on main. Preview images still report 4.8.0-rc.2, " +
+			"so the provider sends the key when the reported version is at least v4.8.0 and this attribute is set. " +
+			"Tag v4.8.0-rc.2 then returns an extra-key 422. Setting it before v4.8.0 fails the apply before the request.",
+		PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 	}
 }
 
@@ -279,6 +296,7 @@ func toInput(m model) client.ServerSentinel {
 	if !m.TrafficIPMode.IsNull() && !m.TrafficIPMode.IsUnknown() && m.TrafficIPMode.ValueString() != "" {
 		in.TrafficIPMode = m.TrafficIPMode.ValueString()
 	}
+	in.IsBuildServerSentinelEnabled = flex.BoolValueOrNull(m.IsBuildServerSentinelEnabled)
 	in.IsSentinelPullEnabled = flex.BoolValueOrNull(m.IsSentinelPullEnabled)
 	in.IsContainerLogArchiveEnabled = flex.BoolValueOrNull(m.IsContainerLogArchiveEnabled)
 	in.LogArchiveMaxFileMB = flex.Int64PtrFromFramework(m.LogArchiveMaxFileMB)
@@ -340,6 +358,7 @@ func flatten(s *client.ServerSentinel, m *model) {
 		m.GeoIPMaxMindLicenseKey = types.StringValue(s.GeoIPMaxMindLicenseKey)
 	}
 	flattenStringKeep(s.TrafficIPMode, &m.TrafficIPMode)
+	flattenBoolKeep(s.IsBuildServerSentinelEnabled, &m.IsBuildServerSentinelEnabled)
 	flattenBoolKeep(s.IsSentinelPullEnabled, &m.IsSentinelPullEnabled)
 	flattenBoolKeep(s.IsContainerLogArchiveEnabled, &m.IsContainerLogArchiveEnabled)
 	flattenInt64(s.LogArchiveMaxFileMB, &m.LogArchiveMaxFileMB)
@@ -364,7 +383,8 @@ func flattenStringKeep(src string, dst *types.String) {
 }
 
 func sentinelCoolify48Configured(plan model) bool {
-	return boolConfigured(plan.IsSentinelPullEnabled) ||
+	return boolConfigured(plan.IsBuildServerSentinelEnabled) ||
+		boolConfigured(plan.IsSentinelPullEnabled) ||
 		boolConfigured(plan.IsContainerLogArchiveEnabled) ||
 		intConfigured(plan.LogArchiveMaxFileMB) ||
 		intConfigured(plan.LogArchiveMaxTotalMB) ||
@@ -386,6 +406,13 @@ func rejectSentinelCoolify48(c *client.Client, plan model, diags *diag.Diagnosti
 	ver := "unknown"
 	if c != nil && c.CoolifyVersion != "" {
 		ver = c.CoolifyVersion
+	}
+	if boolConfigured(plan.IsBuildServerSentinelEnabled) {
+		diags.AddError(
+			"Coolify version cannot enable Sentinel on a build server",
+			fmt.Sprintf("This Coolify instance (%s) does not accept is_build_server_sentinel_enabled. The key is on Coolify next after 2026-12-22 and is not in tag v4.8.0-rc.2. The provider sends it when the reported version is at least v4.8.0.", ver),
+		)
+		return true
 	}
 	diags.AddError(
 		"Coolify version cannot set Sentinel pull or log archive",
