@@ -1,8 +1,12 @@
 package validate
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 func TestDockerBuildOptionsMessage_Accepts(t *testing.T) {
@@ -54,5 +58,35 @@ func TestDockerBuildOptionsMessage_Rejects(t *testing.T) {
 		if !strings.Contains(message, tt.part) {
 			t.Errorf("options %q message %q, want substring %q", tt.options, message, tt.part)
 		}
+	}
+}
+
+func TestDockerBuildOptions_ValidateString(t *testing.T) {
+	t.Parallel()
+	v := DockerBuildOptions()
+	ctx := context.Background()
+
+	for _, value := range []types.String{
+		types.StringNull(),
+		types.StringUnknown(),
+		types.StringValue("--pull"),
+	} {
+		resp := validator.StringResponse{}
+		v.ValidateString(ctx, validator.StringRequest{ConfigValue: value}, &resp)
+		if resp.Diagnostics.HasError() {
+			t.Errorf("DockerBuildOptions(%s) unexpected error: %s", value, resp.Diagnostics.Errors()[0].Detail())
+		}
+	}
+
+	resp := validator.StringResponse{}
+	v.ValidateString(ctx, validator.StringRequest{
+		ConfigValue: types.StringValue("--tag evil"),
+	}, &resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal(`DockerBuildOptions("--tag evil") should be invalid`)
+	}
+	diag := resp.Diagnostics.Errors()[0]
+	if !strings.Contains(diag.Summary(), "not supported") && !strings.Contains(diag.Detail(), "not supported") {
+		t.Errorf("summary %q detail %q, want substring %q", diag.Summary(), diag.Detail(), "not supported")
 	}
 }
