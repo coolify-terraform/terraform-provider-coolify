@@ -138,6 +138,7 @@ var ApplicationSettingsV48WriteJSONKeys = []string{
 	"is_pr_deployments_public_approval_required",
 	"use_production_values_in_previews",
 	"ip_allowlist",
+	"custom_docker_build_options",
 }
 
 // ApplicationSettingsAheadOfPinWriteJSONKeys are public application write

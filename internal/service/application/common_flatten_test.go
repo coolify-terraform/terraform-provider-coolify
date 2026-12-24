@@ -1862,3 +1862,29 @@ func fillNilFields(f *commonAppFields) {
 	setBool(&f.RedeployOnUpdate)
 	setStr(&f.DockerfileLocation)
 }
+
+func TestFlattenCoolify48_CustomDockerBuildOptions(t *testing.T) {
+	t.Parallel()
+	stored := "--pull"
+	unknown := types.StringUnknown()
+	f := commonAppFields{CustomDockerBuildOptions: &unknown}
+	flattenCoolify48ApplicationSettings(&client.Application{CustomDockerBuildOptions: &stored}, f)
+	if unknown.ValueString() != stored {
+		t.Fatalf("read value = %#v, want %s", unknown, stored)
+	}
+
+	configured := types.StringValue("--cache-from type=local")
+	hidden := commonAppFields{CustomDockerBuildOptions: &configured}
+	flattenCoolify48ApplicationSettings(&client.Application{}, hidden)
+	if configured.ValueString() != "--cache-from type=local" {
+		t.Fatalf("hidden read replaced state: %#v", configured)
+	}
+
+	withheld := types.StringValue("--pull")
+	kept := commonAppFields{WithholdCoolify48: true, CustomDockerBuildOptions: &withheld}
+	other := "--cache-to=type=inline"
+	flattenCoolify48ApplicationSettings(&client.Application{CustomDockerBuildOptions: &other}, kept)
+	if withheld.ValueString() != "--pull" {
+		t.Fatalf("withheld read = %#v, want --pull", withheld)
+	}
+}

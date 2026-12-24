@@ -689,7 +689,8 @@ func coolify48Configured(f commonAppFields) bool {
 		configuredInt(f.StickySessionMaxAge) ||
 		configuredBool(f.IsPRDeploymentsPublicApprovalRequired) ||
 		configuredBool(f.UseProductionValuesInPreviews) ||
-		configuredString(f.IPAllowlist)
+		configuredString(f.IPAllowlist) ||
+		configuredString(f.CustomDockerBuildOptions)
 }
 
 func setCoolify48PostCreate(input *client.UpdateApplicationInput, f commonAppFields, safeBool func(*types.Bool) types.Bool, safeInt func(*types.Int64) types.Int64) {
@@ -707,6 +708,9 @@ func setCoolify48PostCreate(input *client.UpdateApplicationInput, f commonAppFie
 	}
 	if f.IPAllowlist != nil {
 		flex.SetStrPtr(&input.IPAllowlist, *f.IPAllowlist)
+	}
+	if f.CustomDockerBuildOptions != nil {
+		flex.SetStrPtr(&input.CustomDockerBuildOptions, *f.CustomDockerBuildOptions)
 	}
 	flex.SetBoolPtr(&input.IsStickySessionEnabled, safeBool(f.IsStickySessionEnabled))
 	flex.SetBoolPtr(&input.IsPRDeploymentsPublicApprovalRequired, safeBool(f.IsPRDeploymentsPublicApprovalRequired))
@@ -1015,6 +1019,7 @@ func flattenCoolify48ApplicationSettings(app *client.Application, f commonAppFie
 		setBoolIfPresent(f.UseProductionValuesInPreviews, app.UseProductionValuesInPreviews)
 	}
 	flattenIPAllowlist(f.WithholdCoolify48, f.IPAllowlist, app.IPAllowlist)
+	flattenIPAllowlist(f.WithholdCoolify48, f.CustomDockerBuildOptions, app.CustomDockerBuildOptions)
 }
 
 func flattenOptionalAPIString(withhold bool, dst *types.String, api *string) {
@@ -1307,6 +1312,7 @@ func addCoolify48UpdateFields(plan, state commonAppFields, input *client.UpdateA
 	setStrDiff(&input.LoadBalancerStrategy, plan.LoadBalancerStrategy, state.LoadBalancerStrategy)
 	setStrDiff(&input.StickySessionCookieName, plan.StickySessionCookieName, state.StickySessionCookieName)
 	setStrDiff(&input.IPAllowlist, plan.IPAllowlist, state.IPAllowlist)
+	setStrDiff(&input.CustomDockerBuildOptions, plan.CustomDockerBuildOptions, state.CustomDockerBuildOptions)
 	if plan.Replicas != nil && state.Replicas != nil {
 		input.Replicas = flex.Int64IfChanged(*plan.Replicas, *state.Replicas)
 	}
