@@ -243,6 +243,7 @@ func TestHasNonDefaultAppExtendedFields_EachField(t *testing.T) {
 		{"GitCommitSha", func(f *commonAppFields) { f.GitCommitSha = strPtr("abc123") }},
 		{"WatchPaths", func(f *commonAppFields) { f.WatchPaths = strPtr("/src") }},
 		{"CustomDockerRunOptions", func(f *commonAppFields) { f.CustomDockerRunOptions = strPtr("--cap-add=SYS_PTRACE") }},
+		{"CustomDockerBuildOptions", func(f *commonAppFields) { f.CustomDockerBuildOptions = strPtr("--pull") }},
 		{"CustomLabels", func(f *commonAppFields) { f.CustomLabels = strPtr("env=prod") }},
 		{"CustomNetworkAliases", func(f *commonAppFields) { f.CustomNetworkAliases = strPtr("myapp") }},
 		{"CustomNginxConfiguration", func(f *commonAppFields) { f.CustomNginxConfiguration = strPtr("server {}") }},

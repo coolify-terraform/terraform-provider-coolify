@@ -33,6 +33,7 @@ func TestUpdateApplication_StripsCoolify48FieldsBefore48(t *testing.T) {
 	replicas := int64(2)
 	strategy := "round_robin"
 	on := true
+	buildOpts := "--pull"
 	c := New(srv.URL, "test-token")
 	c.CoolifyVersion = "4.7.10"
 	_, err := c.UpdateApplication(context.Background(), "app-1", UpdateApplicationInput{
@@ -40,6 +41,7 @@ func TestUpdateApplication_StripsCoolify48FieldsBefore48(t *testing.T) {
 		Replicas:                              &replicas,
 		LoadBalancerStrategy:                  &strategy,
 		IsPRDeploymentsPublicApprovalRequired: &on,
+		CustomDockerBuildOptions:              &buildOpts,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 1, patches)
@@ -64,15 +66,18 @@ func TestUpdateApplication_SendsCoolify48Fields(t *testing.T) {
 
 	replicas := int64(2)
 	allow := ""
+	buildOpts := "--cache-from type=local"
 	c := New(srv.URL, "test-token")
 	c.CoolifyVersion = "4.8.0-rc.1"
 	_, err := c.UpdateApplication(context.Background(), "app-1", UpdateApplicationInput{
-		Replicas:    &replicas,
-		IPAllowlist: &allow,
+		Replicas:                 &replicas,
+		IPAllowlist:              &allow,
+		CustomDockerBuildOptions: &buildOpts,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, float64(2), got["replicas"])
 	assert.Equal(t, "", got["ip_allowlist"])
+	assert.Equal(t, "--cache-from type=local", got["custom_docker_build_options"])
 }
 
 func TestCreateEnvVar_SendsCoolify48Fields(t *testing.T) {
@@ -156,13 +161,15 @@ func TestClearApplicationSettingsV48LeavesV47Keys(t *testing.T) {
 	t.Parallel()
 	on := true
 	replicas := int64(3)
+	buildOpts := "--pull"
 	in := UpdateApplicationInput{
-		IsImageScanEnabled: &on,
-		Replicas:           &replicas,
+		IsImageScanEnabled:       &on,
+		Replicas:                 &replicas,
+		CustomDockerBuildOptions: &buildOpts,
 	}
 	in.clearApplicationSettingsV48()
-	if in.Replicas != nil {
-		t.Fatal("v4.8.0 replicas was not cleared")
+	if in.Replicas != nil || in.CustomDockerBuildOptions != nil {
+		t.Fatal("v4.8.0 replicas or custom_docker_build_options was not cleared")
 	}
 	if in.IsImageScanEnabled == nil || !*in.IsImageScanEnabled {
 		t.Fatal("clearApplicationSettingsV48 dropped a v4.7.0 field")

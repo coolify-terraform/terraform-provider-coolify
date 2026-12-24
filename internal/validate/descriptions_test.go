@@ -35,4 +35,8 @@ func TestValidatorDescriptions(t *testing.T) {
 	target := validate.DockerTarget()
 	assert.NotEmpty(t, target.Description(ctx))
 	assert.Equal(t, target.Description(ctx), target.MarkdownDescription(ctx))
+
+	build := validate.DockerBuildOptions()
+	assert.NotEmpty(t, build.Description(ctx))
+	assert.Equal(t, build.Description(ctx), build.MarkdownDescription(ctx))
 }

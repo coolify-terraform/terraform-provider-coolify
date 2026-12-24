@@ -376,6 +376,7 @@ func configuredVersionGatedV48WriteAttrs(f commonAppFields) []string {
 	appendBool("is_pr_deployments_public_approval_required", f.IsPRDeploymentsPublicApprovalRequired)
 	appendBool("use_production_values_in_previews", f.UseProductionValuesInPreviews)
 	appendStr("ip_allowlist", f.IPAllowlist)
+	appendStr("custom_docker_build_options", f.CustomDockerBuildOptions)
 	sort.Strings(names)
 	return names
 }

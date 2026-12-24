@@ -173,6 +173,9 @@ type Application struct {
 	IsPRDeploymentsPublicApprovalRequired *bool   `json:"is_pr_deployments_public_approval_required,omitempty"`
 	UseProductionValuesInPreviews         *bool   `json:"use_production_values_in_previews,omitempty"`
 	IPAllowlist                           *string `json:"ip_allowlist,omitempty"`
+	// CustomDockerBuildOptions is hidden unless the token can read sensitive
+	// fields. Nil means the key was omitted.
+	CustomDockerBuildOptions *string `json:"custom_docker_build_options,omitempty"`
 	// GiteaAppUUID is the Gitea source on create and on update (Coolify >= v4.7.0).
 	GiteaAppUUID *string `json:"gitea_app_uuid,omitempty"`
 	// NoindexDomains is the subset of domains served with X-Robots-Tag noindex
@@ -536,6 +539,7 @@ type UpdateApplicationInput struct {
 	IsPRDeploymentsPublicApprovalRequired *bool   `json:"is_pr_deployments_public_approval_required,omitempty"`
 	UseProductionValuesInPreviews         *bool   `json:"use_production_values_in_previews,omitempty"`
 	IPAllowlist                           *string `json:"ip_allowlist,omitempty"`
+	CustomDockerBuildOptions              *string `json:"custom_docker_build_options,omitempty"`
 	// Extended health checks
 	HealthCheckCommand      *string `json:"health_check_command,omitempty"`
 	HealthCheckHost         *string `json:"health_check_host,omitempty"`
@@ -849,6 +853,7 @@ func (i *UpdateApplicationInput) clearApplicationSettingsV48() {
 	i.IsPRDeploymentsPublicApprovalRequired = nil
 	i.UseProductionValuesInPreviews = nil
 	i.IPAllowlist = nil
+	i.CustomDockerBuildOptions = nil
 }
 
 // HasOnlyApplicationSettings reports whether the payload would be empty once
