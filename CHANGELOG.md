@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.42](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.41...v0.1.42) (2026-12-24)
+
+
+### Features
+
+* **application:** accept custom docker build options ([#1187](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1187)) ([8d7cdd2](https://github.com/coolify-terraform/terraform-provider-coolify/commit/8d7cdd2d5a72d7f2ffc25dd4a8824dc037956b6c))
+* let build servers run Sentinel ([#1185](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1185)) ([b24cedc](https://github.com/coolify-terraform/terraform-provider-coolify/commit/b24cedc1cdeeaad4c35f29d93adaaa8120ae2259))
+
+
+### Bug Fixes
+
+* defer coolify_storage read while arguments are unknown ([#1174](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1174)) ([4c47018](https://github.com/coolify-terraform/terraform-provider-coolify/commit/4c4701815c41807870a6306232eea3f18d3d46ea)), refs [#1173](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1173)
+* make header command tests stable on Windows ([#1191](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1191)) ([b7264b2](https://github.com/coolify-terraform/terraform-provider-coolify/commit/b7264b2eb3e7fadd28908e425cdd853112d42973))
+
 ## [0.1.41](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.40...v0.1.41) (2026-12-18)
 
 
