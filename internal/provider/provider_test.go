@@ -4,12 +4,25 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
+
+func TestMain(m *testing.M) {
+	for _, arg := range os.Args[1:] {
+		const flag = "-coolify-header-helper="
+		if strings.HasPrefix(arg, flag) && strings.TrimPrefix(arg, flag) == "from-command" {
+			_, _ = os.Stdout.WriteString("from-command\n")
+			os.Exit(0)
+		}
+	}
+	os.Exit(m.Run())
+}
 
 func TestProvider_MissingToken(t *testing.T) {
 	t.Setenv("COOLIFY_TOKEN", "")
@@ -588,11 +601,11 @@ provider "coolify" {
   request_timeout = 60
   header_command {
     name    = "Proxy-Authorization"
-    command = ["/usr/bin/printf", "from-command"]
+    command = [%q, "-coolify-header-helper=from-command"]
   }
 }
 data "coolify_team" "test" { id = 0 }
-`, srv.URL),
+`, srv.URL, os.Args[0]),
 			Check: resource.TestCheckResourceAttr("data.coolify_team.test", "name", "Proxied Team"),
 		}},
 	})

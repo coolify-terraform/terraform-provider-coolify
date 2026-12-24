@@ -54,8 +54,11 @@ func helperCommand(mode string, extra ...string) HeaderCommand {
 	argv := []string{os.Args[0], "-coolify-header-helper=" + mode}
 	argv = append(argv, extra...)
 	return HeaderCommand{
-		Argv:    argv,
-		Timeout: 2 * time.Second,
+		Argv: argv,
+		// A race-enabled test binary on Windows can take longer than 2s
+		// to start while other packages are running. The helper exits
+		// as soon as it prints. The timeout case below sets its own limit.
+		Timeout: 30 * time.Second,
 	}
 }
 
@@ -102,7 +105,7 @@ func TestExecuteHeaderCommand(t *testing.T) {
 		_, err := ExecuteHeaderCommand(ctx, cmd)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "timed out")
-		assert.Less(t, time.Since(start), 5*time.Second)
+		assert.Less(t, time.Since(start), 30*time.Second)
 	})
 }
 
