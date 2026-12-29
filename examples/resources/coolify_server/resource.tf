@@ -15,6 +15,7 @@ resource "coolify_server" "example" {
   # server_disk_usage_notification_threshold = 80    # Disk usage alert threshold % (default: 80)
   # server_disk_usage_check_frequency      = "*/5 * * * *"  # Cron schedule for disk checks
   # instant_validate                       = true    # Validate SSH after create or update
+  # restore_previous_ip                    = true    # Put back a placeholder IP (Coolify >= v4.7.14)
   # is_terminal_enabled                    = true    # Web terminal (Coolify >= v4.3.0, default true)
   # public_ipv4                            = "203.0.113.10"  # DNS address when the server IP is private (Coolify >= v4.7.7)
   # public_ipv6                            = "2001:db8::10"
