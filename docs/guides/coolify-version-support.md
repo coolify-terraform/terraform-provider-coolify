@@ -324,6 +324,12 @@ application, null uses the server setting. `none` turns the resolver off.
 | `smtp_host` on `coolify_notification_email` | Coolify resolves the host on PATCH and rejects a name that does not resolve. |
 | `image_vulnerabilities` on notification channels | Send a notification when an image scan finds vulnerabilities. Telegram also has `thread_image_vulnerabilities`. On older instances, true is rejected because Coolify will not send those notifications. false is kept in state and is not sent. The Telegram thread id is kept in state and is not sent. |
 
+### Requires Coolify ≥ 4.7.14
+
+| Resource / attribute | Role |
+|----------------------|------|
+| `restore_previous_ip` on `coolify_server` | Set to true to call `POST /servers/{uuid}/previous-ip/restore`. Coolify puts back the IP address it replaced with a placeholder (`1.2.3.4`, `0.0.0.0`, or `::`) because the server stayed unreachable, then starts validation. The response message is `Previous IP address restored. Validation started.` The next read stores the restored IP. The call runs when the value changes to true. Set it to false, then true, to run it again. Do not set it on create. The flag only controls that call. A placeholder `ip` is not written over a stored non-placeholder address, including when the flag is set back to false. Set `ip` to a non-placeholder address to change it. Tag v4.7.13 does not have the route. Coolify >= v4.7.14 does. A main image reports `4.7.13.YYYYMMDD.N` (and that shape after a later tag) and is sent the call. The plain tag is not. Cloud server resources do not expose this attribute. |
+
 ### Requires Coolify ≥ 4.8.0
 
 | Resource / attribute | Role |

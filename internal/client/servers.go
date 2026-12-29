@@ -345,6 +345,28 @@ type ServerValidation struct {
 	Message string `json:"message,omitempty"`
 }
 
+// RestoreServerPreviousIP puts back the IP Coolify replaced with a placeholder
+// and starts validation. POST /servers/{uuid}/previous-ip/restore.
+// Coolify >= v4.7.14. The success body is
+// {"message":"Previous IP address restored. Validation started."}
+// and does not include the address. Tag v4.7.13 does not have the route.
+func (c *Client) RestoreServerPreviousIP(ctx context.Context, uuid string) error {
+	if c == nil {
+		return fmt.Errorf("provider client is not configured")
+	}
+	if !c.SupportsRestorePreviousIP() {
+		return fmt.Errorf("restoring previous IP for server %s: this Coolify instance (%s) does not have POST /servers/{uuid}/previous-ip/restore (added in Coolify v%s). Tag v4.7.13 does not have this route", uuid, reportedCoolifyVersion(c), minRestorePreviousIPVersion)
+	}
+	path := fmt.Sprintf("/api/v1/servers/%s/previous-ip/restore", url.PathEscape(uuid))
+	var body struct {
+		Message string `json:"message"`
+	}
+	if err := c.do(ctx, http.MethodPost, path, nil, &body); err != nil {
+		return fmt.Errorf("restoring previous IP for server %s: %w", uuid, err)
+	}
+	return nil
+}
+
 // ValidateServer triggers a connectivity check on the server.
 // Coolify requires POST for this endpoint (GET returns 405 post_required).
 func (c *Client) ValidateServer(ctx context.Context, uuid string) (*ServerValidation, error) {

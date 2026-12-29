@@ -52,6 +52,7 @@ type serverResourceModel struct {
 	ServerDiskUsageNotificationIntervalHours types.Int64    `tfsdk:"server_disk_usage_notification_interval_hours"`
 	ServerDiskUsageCheckFrequency            types.String   `tfsdk:"server_disk_usage_check_frequency"`
 	InstantValidate                          types.Bool     `tfsdk:"instant_validate"`
+	RestorePreviousIP                        types.Bool     `tfsdk:"restore_previous_ip"`
 	// Read-only extended settings returned by GET responses.
 	WildcardDomain                    types.String `tfsdk:"wildcard_domain"`
 	PublicIPv4                        types.String `tfsdk:"public_ipv4"`
@@ -142,6 +143,19 @@ func (r *serverResource) Schema(ctx context.Context, _ resource.SchemaRequest, r
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
+			"restore_previous_ip": schema.BoolAttribute{
+				MarkdownDescription: "Set to true to put back the IP address Coolify replaced with a placeholder " +
+					"(`1.2.3.4`, `0.0.0.0`, or `::`) because the server stayed unreachable, and to start validation. " +
+					"Coolify answers with a message only (`Previous IP address restored. Validation started.`) and does not return the address. " +
+					"The next read stores the restored IP. Requires Coolify >= v4.7.14, or a main image that reports `4.7.13.YYYYMMDD.N` (the same shape after a later tag). " +
+					"Tag v4.7.13 does not have `POST /servers/{uuid}/previous-ip/restore`. " +
+					"The call runs when this value changes to true, not on every apply. Set it to false, then true, to run it again. " +
+					"Do not set it on create. The flag only controls that call. A placeholder `ip` is not written over a stored non-placeholder address, including when the flag is set back to false. " +
+					"Set `ip` to a non-placeholder address to change it.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
 		})),
 	}
 }
@@ -175,16 +189,22 @@ func (r *serverResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	var state *serverResourceModel
 	var stateBuild *types.Bool
 	if !req.State.Raw.IsNull() {
-		var state serverResourceModel
-		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		var current serverResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &current)...)
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		stateBuild = &state.IsBuildServer
+		state = &current
+		stateBuild = &current.IsBuildServer
 	}
 	AlignUnconfiguredServerRole(r.client, &cfg.ServerRole, &plan.ServerRole, &plan.IsBuildServer, stateBuild)
+	planRestorePreviousIP(r.client, &plan, &cfg, state, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
@@ -192,6 +212,10 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	var plan serverResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := rejectRestorePreviousIPOnCreate(r.client, plan.RestorePreviousIP); err != nil {
+		resp.Diagnostics.AddError("Cannot restore the previous IP during create", err.Error())
 		return
 	}
 
@@ -265,6 +289,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 	WarnDiskUsageInterval(r.client, plan.ServerDiskUsageNotificationIntervalHours, &resp.Diagnostics)
 	WarnUnsupportedServerV451(r.client, plan.commonPtrs(), &resp.Diagnostics)
 	resolveInstantValidate(&plan.InstantValidate)
+	resolveRestorePreviousIP(&plan.RestorePreviousIP)
 
 	// Save partial state so the resource is tracked even if the read-back fails.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -305,6 +330,7 @@ func (r *serverResource) Create(ctx context.Context, req resource.CreateRequest,
 
 	flattenServer(r.client, srv, &plan)
 	resolveInstantValidate(&plan.InstantValidate)
+	resolveRestorePreviousIP(&plan.RestorePreviousIP)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Debug(ctx, "created resource", map[string]interface{}{"resource_type": "coolify_server", "uuid": created.UUID})
 }
@@ -331,6 +357,7 @@ func (r *serverResource) Read(ctx context.Context, req resource.ReadRequest, res
 
 	flattenServer(r.client, srv, &state)
 	resolveInstantValidate(&state.InstantValidate)
+	resolveRestorePreviousIP(&state.RestorePreviousIP)
 	if state.RemoveSSHKey.IsNull() || state.RemoveSSHKey.IsUnknown() {
 		state.RemoveSSHKey = types.BoolValue(false)
 	}
@@ -367,11 +394,31 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 	WarnUnsupportedServerV451(r.client, plan.commonPtrs(), &resp.Diagnostics)
 
 	input := BuildServerUpdateInput(plan.commonPtrs(), state.commonPtrs())
+	callRestore, err := prepareRestorePreviousIP(r.client, plan.RestorePreviousIP, state.RestorePreviousIP, &input)
+	if err != nil {
+		resp.Diagnostics.AddError("Error restoring previous server IP", fmt.Sprintf("server %s: %s", state.UUID.ValueString(), err))
+		return
+	}
+	omitRestoredPlaceholderIP(plan.IP, state.IP, &input)
 
-	err := SendServerUpdate(ctx, r.client, state.UUID.ValueString(), plan.commonPtrs(), input)
+	err = SendServerUpdate(ctx, r.client, state.UUID.ValueString(), plan.commonPtrs(), input)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating server", fmt.Sprintf("server %s: %s", state.UUID.ValueString(), err))
 		return
+	}
+	if callRestore {
+		if err := restoreServerPreviousIP(ctx, r.client, state.UUID.ValueString()); err != nil {
+			resp.Diagnostics.AddError("Error restoring previous server IP", fmt.Sprintf("server %s: %s", state.UUID.ValueString(), err))
+			return
+		}
+		// The POST already changed the server. A later host-key, read, or
+		// address error must not leave the flag false, or the next apply
+		// POSTs again and Coolify answers 422.
+		state.RestorePreviousIP = types.BoolValue(true)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	if err := syncSSHHostKey(ctx, r.client, state.UUID.ValueString(), plan.SSHHostKey, state.SSHHostKey, &resp.Diagnostics); err != nil {
 		resp.Diagnostics.AddError("Error updating SSH host key", fmt.Sprintf("server %s: %s", state.UUID.ValueString(), err))
@@ -385,8 +432,21 @@ func (r *serverResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
+	plannedIP := plan.IP
 	flattenServer(r.client, srv, &plan)
+	// A placeholder that was not sent must stay the planned value. flatten
+	// would otherwise store the address Coolify kept. That is an inconsistent
+	// result when the plan ip is already known, including when the flag was
+	// already true or is turning false and the restore POST did not run.
+	keepPlannedPlaceholderIP(plannedIP, &plan)
+	if callRestore {
+		if err := reconcileRestoredServerIP(ctx, r.client, state.UUID.ValueString(), plannedIP, &plan); err != nil {
+			resp.Diagnostics.AddError("Error restoring previous server IP", fmt.Sprintf("server %s: %s", state.UUID.ValueString(), err))
+			return
+		}
+	}
 	resolveInstantValidate(&plan.InstantValidate)
+	resolveRestorePreviousIP(&plan.RestorePreviousIP)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

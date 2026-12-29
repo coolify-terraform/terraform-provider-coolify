@@ -11,9 +11,9 @@ It is a **route inventory** against Coolify source (`testdata/contracts/coolify-
 - **Resource and attribute docs:** [docs/](docs/) (also on the Terraform Registry)
 - **Field-level gaps** (numeric FKs, UI-only columns on an existing GET) live in `internal/spectest/contract_skips.go`, not in this route list.
 
-**Coverage**: 320 covered / 396 registry entries (80.8%)  
+**Coverage**: 321 covered / 397 registry entries (80.9%)  
 **Planned**: 0 | **Skipped**: 76  
-**Registry size**: 396 (contract routes + allowlisted extras)
+**Registry size**: 397 (contract routes + allowlisted extras)
 
 ## What Terraform does not wrap
 
@@ -708,6 +708,7 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `PATCH /servers/{uuid}` | v0.1.0 |
 | `POST /servers` | v0.1.0 |
 | `POST /servers/{uuid}/host-key/reset` | v0.1.32 |
+| `POST /servers/{uuid}/previous-ip/restore` | v0.1.43 |
 
 ### `coolify_server_cloudflare_tunnel`
 
@@ -1707,6 +1708,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `POST /servers/{uuid}/export/mailbox` | skipped | `control-plane` |
 | `POST /servers/{uuid}/host-key/reset` | covered | `coolify_server` |
 | `POST /servers/{uuid}/migrate` | skipped | `clone-move` |
+| `POST /servers/{uuid}/previous-ip/restore` | covered | `coolify_server` |
 | `POST /servers/{uuid}/proxy/restart` | skipped | `control-plane` |
 | `POST /servers/{uuid}/registries` | covered | `coolify_server_docker_registry` |
 | `POST /servers/{uuid}/registries/{registry}/check` | skipped | `operator` |

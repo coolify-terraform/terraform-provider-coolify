@@ -427,6 +427,75 @@ func (c *Client) SupportsResourceDeleteFlags() bool {
 	return c.supportsSince(minResourceDeleteFlagsVersion)
 }
 
+// minRestorePreviousIPVersion is the first tagged Coolify release that can
+// register POST /servers/{uuid}/previous-ip/restore. The method is on main
+// after tag v4.7.13. That tag does not have it. There is no v4.7.14 tag yet.
+const minRestorePreviousIPVersion = "4.7.14"
+
+// minRestorePreviousIPMainRelease is the stable version main still reports
+// in release.json after the route landed. A main image is not that plain
+// string. scripts/plan-version.sh --main appends .YYYYMMDD.N.
+const minRestorePreviousIPMainRelease = "4.7.13"
+
+// SupportsRestorePreviousIP reports whether POST /servers/{uuid}/previous-ip/restore
+// can be called.
+//
+// Empty CoolifyVersion reports true so unit tests that never call Configure
+// exercise the call. Plain 4.7.13 is refused: that tag does not have the route.
+// A main image reports 4.7.13.YYYYMMDD.N (and the same shape after a later
+// tag). IsVersionAtLeast keeps only three numeric components and turns a
+// non-integer patch tail into patch 0, so those strings would compare as
+// 4.7.0 and the POST would never run. The date-stamp shape is recognized
+// here instead. 4.7-rc.1 does not parse and would otherwise compare as
+// newest, so the existing 4.7 pre-release check still refuses it.
+func (c *Client) SupportsRestorePreviousIP() bool {
+	if c == nil || c.CoolifyVersion == "" {
+		return true
+	}
+	if versionIs44Prerelease(c.CoolifyVersion) || versionIs46Prerelease(c.CoolifyVersion) || versionIs47Prerelease(c.CoolifyVersion) {
+		return false
+	}
+	if release, ok := mainChannelRelease(c.CoolifyVersion); ok {
+		return IsVersionAtLeast(release, minRestorePreviousIPMainRelease)
+	}
+	return IsVersionAtLeast(c.CoolifyVersion, minRestorePreviousIPVersion)
+}
+
+// mainChannelRelease is the stable version a Coolify main image is built
+// from. The image string is <release>.YYYYMMDD.N from plan-version.sh --main.
+// A plain tag such as 4.7.13 is not this shape.
+func mainChannelRelease(ver string) (string, bool) {
+	v := strings.TrimPrefix(strings.TrimSpace(ver), "v")
+	parts := strings.Split(v, ".")
+	if len(parts) != 5 {
+		return "", false
+	}
+	for _, part := range parts[:3] {
+		if !digitsOnly(part) {
+			return "", false
+		}
+	}
+	if len(parts[3]) != 8 || !digitsOnly(parts[3]) {
+		return "", false
+	}
+	if !digitsOnly(parts[4]) || parts[4] == "0" {
+		return "", false
+	}
+	return parts[0] + "." + parts[1] + "." + parts[2], true
+}
+
+func digitsOnly(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func reportedCoolifyVersion(c *Client) string {
 	if c == nil || c.CoolifyVersion == "" {
 		return "unknown"
