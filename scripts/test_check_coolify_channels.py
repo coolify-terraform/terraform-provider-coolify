@@ -657,6 +657,184 @@ class TestDecide(unittest.TestCase):
         self.assertEqual(state["checked_at"], "2026-11-24 03:33 UTC")
 
 
+class TestAPISupportReport(unittest.TestCase):
+    def test_coverage_index_reads_archive_route(self):
+        path = Path(__file__).resolve().parents[1] / "API_COVERAGE.md"
+        index = cc.parse_coverage_index(path.read_text(encoding="utf-8"))
+        self.assertEqual(index["POST /applications/archive"][0], "covered")
+        self.assertEqual(index["POST /applications/{uuid}/clone"][0], "skipped")
+        show = index["GET /applications/{uuid}/storages/{storage_uuid}/backups"]
+        self.assertEqual(show, ("covered", "coolify_storage_backup"))
+
+    def test_missing_schema_tag_is_listed(self):
+        snap = cc.ChannelSnapshot(
+            stable="4.7.13",
+            nightly="4.8.0-rc.2",
+            pin="4.6.0",
+            tip_contract_diff_count=2,
+            tip_contract_summary="  + Application fields: replicas, brand_new_flag",
+        )
+        body = cc.build_body(snap, ["reason"], schema_fields={"replicas"})
+        self.assertIn("**Attributes with no Terraform schema tag:** 1.", body)
+        self.assertIn("`brand_new_flag`", body)
+        self.assertNotIn("`replicas`", body)
+
+    def test_schema_fields_include_shipped_attributes(self):
+        root = Path(__file__).resolve().parents[1]
+        names = cc.load_schema_fields(root)
+        self.assertIn("replicas", names)
+        self.assertIn("custom_docker_build_options", names)
+
+    def test_v1_prefix_matches_coverage_path(self):
+        index = cc.parse_coverage_index(
+            "| `POST /auth/oidc/token` | covered | `client.Exchange` |\n"
+        )
+        self.assertEqual(
+            cc.lookup_coverage(index, "POST", "/v1/auth/oidc/token"),
+            ("covered", "client.Exchange"),
+        )
+
+    def test_stamp_only_names_unwrapped_routes_as_standing_gap(self):
+        route = (
+            "  + route GET /applications/{uuid}/traffic "
+            "(ResourceTrafficController::application)"
+        )
+        wrapped = "  + route POST /applications/archive (StaticSiteArchivesController::create)"
+        skipped = "  + route POST /applications/{uuid}/exec (ApplicationsController::execute_command)"
+        snap = cc.ChannelSnapshot(
+            stable="4.7.13",
+            nightly="4.8.0-rc.2.20261229.1",
+            pin="4.6.0",
+            prereleases=["4.8.0-rc.2"],
+            latest_release="4.7.13",
+            tip_version="4.7.13",
+            preview="4.8.0-rc.2",
+            tip_contract_diff_count=2,
+            tip_contract_summary=route + "\n" + wrapped,
+            preview_contract_diff_count=1,
+            preview_contract_summary=skipped,
+        )
+        previous = {
+            "stable": "4.7.13",
+            "nightly": "4.8.0-rc.2.20261227.1",
+            "pin": "4.6.0",
+            "prereleases": ["4.8.0-rc.2"],
+            "latest_release": "4.7.13",
+            "tip_version": "4.7.13",
+            "preview": "4.8.0-rc.2",
+            "tip_contract_diff_count": 2,
+            "preview_contract_diff_count": 1,
+        }
+        previous_body = (
+            "### Tip API drift vs pin (2 change(s))\n\n"
+            "Full standing gap versus the pinned contract.\n\n```\n"
+            + route
+            + "\n"
+            + wrapped
+            + "\n```\n\n### Preview line API drift vs main (1 change(s))\n\n"
+            "Nightly Acc boots `coollabsio/coolify:preview`. The `next` branch "
+            "is not main.\n\n```\n"
+            + skipped
+            + "\n```\n"
+        )
+        coverage = cc.parse_coverage_index(
+            "\n".join(
+                [
+                    "| `POST /applications/archive` | covered | `coolify_application_archive` |",
+                    "| `POST /applications/{uuid}/exec` | skipped | `operator` |",
+                ]
+            )
+        )
+        decision = cc.decide(
+            snap,
+            previous=previous,
+            previous_body=previous_body,
+            coverage=coverage,
+        )
+        self.assertIn("No new API this check", decision.body)
+        self.assertIn("20261227.1", decision.body)
+        self.assertIn("GitHub latest release is still `4.7.13`", decision.body)
+        self.assertIn("`GET /applications/{uuid}/traffic`", decision.body)
+        self.assertIn("**Not wrapped:** 1 route.", decision.body)
+        self.assertIn("**Already wrapped:** 1 route.", decision.body)
+        self.assertIn("**Skipped on purpose:** 1 route (`operator`).", decision.body)
+        self.assertNotIn("#### Added since the last snapshot", decision.body)
+        self.assertIn("These gaps are why the issue stays open", decision.body)
+
+    def test_added_drift_line_is_called_out(self):
+        old = "  + route GET /old (C::a)"
+        new = "  + route GET /applications/{uuid}/metrics (C::b)"
+        snap = cc.ChannelSnapshot(
+            stable="4.7.13",
+            nightly="4.8.0-rc.2",
+            pin="4.6.0",
+            latest_release="4.7.13",
+            tip_version="4.7.13",
+            preview="4.8.0-rc.2",
+            tip_contract_diff_count=1,
+            tip_contract_summary=new,
+        )
+        previous_body = (
+            "### Tip API drift vs pin (1 change(s))\n\n```\n" + old + "\n```\n"
+        )
+        previous = {
+            "stable": "4.7.13",
+            "nightly": "4.8.0-rc.2",
+            "pin": "4.6.0",
+            "latest_release": "4.7.13",
+            "tip_version": "4.7.13",
+            "preview": "4.8.0-rc.2",
+            "tip_contract_diff_count": 1,
+            "preview_contract_diff_count": 0,
+        }
+        decision = cc.decide(
+            snap,
+            previous=previous,
+            existing_title=cc.decide(snap).title,
+            previous_body=previous_body,
+            coverage={},
+        )
+        self.assertEqual(decision.action, "replace")
+        self.assertIn("API lines changed since the last snapshot: 1 added, 1 removed.", decision.body)
+        self.assertIn("#### Added since the last snapshot", decision.body)
+        self.assertIn("+ route GET /applications/{uuid}/metrics (C::b)", decision.body)
+        self.assertIn("**Not wrapped:** 1 route.", decision.body)
+
+    def test_same_fingerprint_does_not_replace(self):
+        summary = "  + route GET /applications/{uuid}/traffic (C::a)"
+        snap = cc.ChannelSnapshot(
+            stable="4.7.13",
+            nightly="4.8.0-rc.2",
+            pin="4.6.0",
+            latest_release="4.7.13",
+            tip_version="4.7.13",
+            preview="4.8.0-rc.2",
+            tip_contract_diff_count=1,
+            tip_contract_summary=summary,
+        )
+        title = cc.decide(snap).title
+        fingerprint = cc.api_fingerprint(cc.current_drift_lines(snap))
+        previous = {
+            "stable": "4.7.13",
+            "nightly": "4.8.0-rc.2",
+            "pin": "4.6.0",
+            "prereleases": [],
+            "latest_release": "4.7.13",
+            "tip_version": "4.7.13",
+            "preview": "4.8.0-rc.2",
+            "tip_contract_diff_count": 1,
+            "preview_contract_diff_count": 0,
+            "api_line_fingerprint": fingerprint,
+        }
+        same = cc.decide(snap, previous=previous, existing_title=title)
+        self.assertEqual(same.action, "update")
+        changed = dict(previous)
+        changed["api_line_fingerprint"] = cc.api_fingerprint(["+ route GET /old (C::a)"])
+        replaced = cc.decide(snap, previous=changed, existing_title=title)
+        self.assertEqual(replaced.action, "replace")
+        self.assertTrue(any("fingerprint changed" in reason for reason in replaced.reasons))
+
+
 class TestCLI(unittest.TestCase):
     def test_unreadable_versions_exits_without_raising(self):
         with tempfile.TemporaryDirectory() as td:

@@ -11,9 +11,9 @@ It is a **route inventory** against Coolify source (`testdata/contracts/coolify-
 - **Resource and attribute docs:** [docs/](docs/) (also on the Terraform Registry)
 - **Field-level gaps** (numeric FKs, UI-only columns on an existing GET) live in `internal/spectest/contract_skips.go`, not in this route list.
 
-**Coverage**: 317 covered / 393 registry entries (80.7%)  
+**Coverage**: 320 covered / 396 registry entries (80.8%)  
 **Planned**: 0 | **Skipped**: 76  
-**Registry size**: 393 (contract routes + allowlisted extras)
+**Registry size**: 396 (contract routes + allowlisted extras)
 
 ## What Terraform does not wrap
 
@@ -853,6 +853,9 @@ A row here means the provider calls that Coolify route. `client.*` helpers are u
 | `DELETE /applications/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
 | `DELETE /databases/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
 | `DELETE /services/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
+| `GET /applications/{uuid}/storages/{storage_uuid}/backups` | v0.1.37 |
+| `GET /databases/{uuid}/storages/{storage_uuid}/backups` | v0.1.37 |
+| `GET /services/{uuid}/storages/{storage_uuid}/backups` | v0.1.37 |
 | `PUT /applications/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
 | `PUT /databases/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
 | `PUT /services/{uuid}/storages/{storage_uuid}/backups` | v0.1.9 |
@@ -1405,6 +1408,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /applications/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /applications/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /applications/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /applications/{uuid}/storages/{storage_uuid}/backups` | covered | `coolify_storage_backup` |
 | `GET /applications/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /applications/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /applications/{uuid}/traffic` | covered | `data.coolify_application_traffic` |
@@ -1428,6 +1432,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /databases/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /databases/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /databases/{uuid}/storages/{storage_uuid}/backups` | covered | `coolify_storage_backup` |
 | `GET /databases/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /databases/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /databases/{uuid}/vulnerabilities` | covered | `data.coolify_resource_vulnerabilities` |
@@ -1524,6 +1529,7 @@ Completeness tests use this list. Sorted by `METHOD /path`.
 | `GET /services/{uuid}/start` | covered | `coolify_resource_action` |
 | `GET /services/{uuid}/stop` | covered | `coolify_resource_action` |
 | `GET /services/{uuid}/storages` | covered | `data.coolify_storages` |
+| `GET /services/{uuid}/storages/{storage_uuid}/backups` | covered | `coolify_storage_backup` |
 | `GET /services/{uuid}/storages/{storage_uuid}/backups/executions` | covered | `data.coolify_storage_backup_executions` |
 | `GET /services/{uuid}/tags` | covered | `coolify_tag + coolify_resource_tag` |
 | `GET /services/{uuid}/traffic` | covered | `data.coolify_service_traffic` |
