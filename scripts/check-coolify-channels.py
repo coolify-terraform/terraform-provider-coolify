@@ -27,6 +27,11 @@ This script compares:
 It prints a machine-readable decision and can create/update a GitHub
 issue when the pin lags any of those signals.
 
+The issue body leads with an API support section. That section says
+whether this check added drift lines, and which added routes are
+missing from API_COVERAGE.md. A nightly date stamp with the same
+drift lines is not a new API.
+
 Usage:
   # Decision only (no network if inputs provided)
   python3 scripts/check-coolify-channels.py \\
@@ -52,6 +57,7 @@ Environment (for --apply / GitHub fetches):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -380,6 +386,439 @@ def diff_contract_signatures(
     return changes, "\n".join(summary_lines)
 
 
+_ROUTE_LINE_RE = re.compile(
+    r"^\+ route (?P<method>GET|POST|PUT|PATCH|DELETE) (?P<path>/\S+) \("
+)
+_COVERAGE_ROW_RE = re.compile(
+    r"^\| `(?P<method>GET|POST|PUT|PATCH|DELETE) (?P<path>/[^`]+)` \| "
+    r"(?P<status>covered|skipped|planned) \| `(?P<resource>[^`]*)` \|"
+)
+# Prose between the heading and the fence may contain inline backticks
+# (`next`, image names). Only a real fence starts the drift text.
+_DRIFT_FENCE_RE = re.compile(
+    r"### (?:Tip API drift vs pin|Preview line API drift vs main\b).*?```\n(?P<body>.*?)```",
+    re.DOTALL,
+)
+_FIELD_LINE_RE = re.compile(r"^\+ \S+ fields: ")
+_ALLOW_LINE_RE = re.compile(r"^~ \S+: .*allow fields")
+_RESPONSE_LINE_RE = re.compile(r"^[+~-] response ")
+_DEFAULT_LINE_RE = re.compile(r"^~ \S+\.\S+ default:")
+
+
+def drift_lines_from_text(text: str) -> list[str]:
+    lines: list[str] = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("…") or line.startswith("..."):
+            continue
+        lines.append(line)
+    return lines
+
+
+def current_drift_lines(snap: ChannelSnapshot) -> list[str]:
+    return drift_lines_from_text(snap.tip_contract_summary) + drift_lines_from_text(
+        snap.preview_contract_summary
+    )
+
+
+def api_fingerprint(lines: list[str]) -> str:
+    payload = "\n".join(sorted(set(lines)))
+    return hashlib.sha256(payload.encode()).hexdigest()[:12]
+
+
+def previous_drift_lines(body: str) -> Optional[list[str]]:
+    """Return drift lines from an older issue body, or None when it has no fences."""
+    if not body:
+        return None
+    blocks = [match.group("body") for match in _DRIFT_FENCE_RE.finditer(body)]
+    if not blocks:
+        return None
+    lines: list[str] = []
+    for block in blocks:
+        lines.extend(drift_lines_from_text(block))
+    return lines
+
+
+def drift_line_delta(
+    old: Optional[list[str]], new: list[str]
+) -> Optional[tuple[list[str], list[str]]]:
+    if old is None:
+        return None
+    old_set = set(old)
+    new_set = set(new)
+    return sorted(new_set - old_set), sorted(old_set - new_set)
+
+
+def parse_coverage_index(markdown: str) -> dict[str, tuple[str, str]]:
+    """Map `METHOD /path` to (status, resource) from the API_COVERAGE appendix."""
+    index: dict[str, tuple[str, str]] = {}
+    for raw in (markdown or "").splitlines():
+        match = _COVERAGE_ROW_RE.match(raw.strip())
+        if not match:
+            continue
+        key = f"{match.group('method')} {match.group('path')}"
+        index[key] = (match.group("status"), match.group("resource"))
+    return index
+
+
+def lookup_coverage(
+    index: dict[str, tuple[str, str]], method: str, path: str
+) -> Optional[tuple[str, str]]:
+    key = f"{method} {path}"
+    if key in index:
+        return index[key]
+    # Contract paths sometimes include the /v1 prefix the coverage doc omits.
+    if path.startswith("/v1/"):
+        return index.get(f"{method} {path[3:]}")
+    return None
+
+
+def collect_routes(snap: ChannelSnapshot) -> list[tuple[str, str, str]]:
+    found: dict[tuple[str, str], set[str]] = {}
+    for source, summary in (
+        ("tip", snap.tip_contract_summary),
+        ("preview", snap.preview_contract_summary),
+    ):
+        for line in drift_lines_from_text(summary):
+            match = _ROUTE_LINE_RE.match(line)
+            if not match:
+                continue
+            key = (match.group("method"), match.group("path"))
+            found.setdefault(key, set()).add(source)
+    rows: list[tuple[str, str, str]] = []
+    for method, path in sorted(found, key=lambda item: (item[1], item[0])):
+        seen = ", ".join(sorted(found[(method, path)]))
+        rows.append((method, path, seen))
+    return rows
+
+
+_TFSDK_RE = re.compile(r'tfsdk:"([A-Za-z0-9_]+)"')
+_MODEL_FIELDS_RE = re.compile(r"^\+ (?P<model>[A-Za-z0-9_]+) fields: (?P<names>.+)$")
+
+
+def parse_added_fields(lines: list[str]) -> tuple[list[tuple[str, str]], bool]:
+    """Return (model, field) pairs from `+ Model fields:` lines.
+
+    The second value is true when a line was cut off with an ellipsis.
+    """
+    found: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    truncated = False
+    for line in lines:
+        match = _MODEL_FIELDS_RE.match(line)
+        if not match:
+            continue
+        raw = match.group("names").strip()
+        if raw.endswith("…") or raw.endswith("..."):
+            truncated = True
+            raw = raw[:-1].rstrip(".").rstrip()
+        for part in raw.split(","):
+            name = part.strip().strip("…")
+            if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+                continue
+            key = (match.group("model"), name)
+            if key not in seen:
+                seen.add(key)
+                found.append(key)
+    return found, truncated
+
+
+def load_schema_fields(root: Path) -> set[str]:
+    """Terraform attribute names from tfsdk tags under internal/service."""
+    names: set[str] = set()
+    service = root / "internal" / "service"
+    if not service.is_dir():
+        return names
+    for path in service.rglob("*.go"):
+        if path.name.endswith("_test.go"):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        names.update(_TFSDK_RE.findall(text))
+    return names
+
+
+def count_other_drift(lines: list[str]) -> tuple[int, int, int]:
+    attributes = 0
+    responses = 0
+    defaults = 0
+    for line in lines:
+        if _ROUTE_LINE_RE.match(line):
+            continue
+        if _RESPONSE_LINE_RE.match(line):
+            responses += 1
+        elif _DEFAULT_LINE_RE.match(line):
+            defaults += 1
+        elif (
+            _FIELD_LINE_RE.match(line)
+            or _ALLOW_LINE_RE.match(line)
+            or line.startswith("+ endpoint ")
+            or line.startswith("- endpoint ")
+        ):
+            attributes += 1
+    return attributes, responses, defaults
+
+
+def is_change_reason(reason: str) -> bool:
+    return " changed:" in reason or reason.endswith("fingerprint changed.")
+
+
+def split_reasons(reasons: list[str]) -> tuple[list[str], list[str]]:
+    changes: list[str] = []
+    standing: list[str] = []
+    for reason in reasons:
+        if is_change_reason(reason):
+            changes.append(reason)
+        else:
+            standing.append(reason)
+    return changes, standing
+
+
+def is_nightly_stamp_only(
+    change_reasons: list[str],
+    previous: Optional[dict[str, Any]],
+    snap: ChannelSnapshot,
+) -> bool:
+    if previous is None or len(change_reasons) != 1:
+        return False
+    if not change_reasons[0].startswith("Nightly CDN changed:"):
+        return False
+    old = normalize_version(str(previous.get("nightly") or ""))
+    new = normalize_version(snap.nightly)
+    return bool(old) and old != new and title_version(old) == title_version(new)
+
+
+def _route_word(count: int) -> str:
+    return "route" if count == 1 else "routes"
+
+
+def _fenced_lines(lines: list[str], limit: int = 40) -> str:
+    shown = lines[:limit]
+    body = "\n".join(shown)
+    extra = len(lines) - len(shown)
+    if extra:
+        body = f"{body}\n… and {extra} more lines"
+    return body
+
+
+def _support_verdict(
+    snap: ChannelSnapshot,
+    previous: Optional[dict[str, Any]],
+    change_reasons: list[str],
+    delta: Optional[tuple[list[str], list[str]]],
+) -> str:
+    if delta is not None and (delta[0] or delta[1]):
+        return (
+            "API lines changed since the last snapshot: "
+            f"{len(delta[0])} added, {len(delta[1])} removed."
+        )
+    if is_nightly_stamp_only(change_reasons, previous, snap):
+        old = normalize_version(str((previous or {}).get("nightly") or ""))
+        new = normalize_version(snap.nightly)
+        sentence = (
+            "No new API this check. Nightly date stamp moved from "
+            f"`{old}` to `{new}` (same `{title_version(new)}` line)."
+        )
+        if snap.latest_release:
+            sentence += (
+                " GitHub latest release is still "
+                f"`{normalize_version(snap.latest_release)}`."
+            )
+        if snap.stable:
+            sentence += f" Stable CDN is still `{normalize_version(snap.stable)}`."
+        return sentence
+    if change_reasons:
+        if delta == ([], []):
+            return "Channel versions changed. API drift lines match the last snapshot."
+        return (
+            "Channel versions changed. No previous drift fences were found, "
+            "so this check cannot name added API lines."
+        )
+    if previous is not None and delta == ([], []):
+        return (
+            "No new API this check. Channel versions and API drift lines "
+            "match the last snapshot."
+        )
+    if previous is not None:
+        return (
+            "No earlier drift fences were found, so this check cannot name "
+            "added API lines."
+        )
+    return (
+        "No earlier snapshot was compared. The route list is the full "
+        "standing gap, not a change from the last hour."
+    )
+
+
+def _route_support_lines(
+    snap: ChannelSnapshot, coverage: Optional[dict[str, tuple[str, str]]]
+) -> list[str]:
+    rows = collect_routes(snap)
+    if not rows:
+        if coverage is None:
+            return [
+                "**Route check:** API_COVERAGE.md was not loaded, so this report "
+                "cannot say which drift routes the provider already wraps."
+            ]
+        return ["**Not wrapped:** none. This drift has no added HTTP routes."]
+    if coverage is None:
+        return [
+            "**Route check:** API_COVERAGE.md was not loaded, so this report "
+            "cannot say which drift routes the provider already wraps.",
+            f"Drift contains {len(rows)} added {_route_word(len(rows))}.",
+        ]
+    not_wrapped, wrapped, skipped = _classify_routes(rows, coverage)
+    lines: list[str] = []
+    if not_wrapped:
+        lines.append(
+            f"**Not wrapped:** {len(not_wrapped)} {_route_word(len(not_wrapped))}. "
+            "These HTTP APIs are in the standing drift and are not in "
+            "API_COVERAGE.md. Look at this list before adding a resource "
+            "or a data source."
+        )
+        lines.append("")
+        lines.append("| Route | Seen on |")
+        lines.append("|-------|---------|")
+        shown = not_wrapped[:50]
+        for label, seen in shown:
+            lines.append(f"| {label} | {seen} |")
+        extra = len(not_wrapped) - len(shown)
+        if extra:
+            lines.append("")
+            lines.append(f"And {extra} more unwrapped routes are in the fenced blocks below.")
+    else:
+        lines.append(
+            "**Not wrapped:** none. No HTTP route in this drift is missing "
+            "from API_COVERAGE.md."
+        )
+    lines.append("")
+    lines.append(
+        f"**Already wrapped:** {wrapped} {_route_word(wrapped)}. "
+        "API_COVERAGE.md already names a resource for them."
+    )
+    if skipped:
+        kinds = sorted({kind for _, kind, _ in skipped})
+        shown_kinds = ", ".join(f"`{kind}`" for kind in kinds[:8])
+        more = ""
+        if len(kinds) > 8:
+            more = f" and {len(kinds) - 8} more classes"
+        lines.append(
+            f"**Skipped on purpose:** {len(skipped)} {_route_word(len(skipped))} "
+            f"({shown_kinds}{more}). API_COVERAGE.md lists those under what "
+            "Terraform does not wrap."
+        )
+    else:
+        lines.append("**Skipped on purpose:** none.")
+    return lines
+
+
+def _classify_routes(
+    rows: list[tuple[str, str, str]],
+    coverage: dict[str, tuple[str, str]],
+) -> tuple[list[tuple[str, str]], int, list[tuple[str, str, str]]]:
+    not_wrapped: list[tuple[str, str]] = []
+    wrapped = 0
+    skipped: list[tuple[str, str, str]] = []
+    for method, path, seen in rows:
+        hit = lookup_coverage(coverage, method, path)
+        label = f"`{method} {path}`"
+        if hit is None or hit[0] == "planned":
+            not_wrapped.append((label, seen))
+        elif hit[0] == "covered":
+            wrapped += 1
+        else:
+            skipped.append((label, hit[1], seen))
+    return not_wrapped, wrapped, skipped
+
+
+def _missing_attribute_lines(
+    current: list[str], schema_fields: Optional[set[str]]
+) -> list[str]:
+    attribute_count, responses, defaults = count_other_drift(sorted(set(current)))
+    if schema_fields is None:
+        return [
+            f"**Other drift lines:** {attribute_count} attribute or allow-list, "
+            f"{responses} response shape, {defaults} column default. "
+            "An attribute line can be a new argument on a resource that already "
+            "exists. This report does not compare those names to the Terraform "
+            "schema. The fenced blocks below are the full standing gap."
+        ]
+    added, truncated = parse_added_fields(sorted(set(current)))
+    missing = [(model, name) for model, name in added if name not in schema_fields]
+    lines = [
+        f"**Attributes with no Terraform schema tag:** {len(missing)}. "
+        "These names are on a `+ Model fields` line and do not appear as "
+        '`tfsdk:"name"` under `internal/service`. A name that already exists '
+        "on another resource is left out."
+    ]
+    if missing:
+        lines.extend(["", "| Model | Field |", "|-------|-------|"])
+        for model, name in missing[:40]:
+            lines.append(f"| `{model}` | `{name}` |")
+        extra = len(missing) - 40
+        if extra > 0:
+            lines.append("")
+            lines.append(f"And {extra} more field names are in the fenced blocks below.")
+    if truncated:
+        lines.append("")
+        lines.append("At least one field line was cut off, so this list can miss names.")
+    lines.append("")
+    lines.append(
+        f"**Other drift lines:** {responses} response shape, {defaults} column "
+        "default. A response-shape line can break a client that already calls "
+        "that route. The fenced blocks below are the full standing gap."
+    )
+    return lines
+
+
+def render_api_support(
+    snap: ChannelSnapshot,
+    reasons: list[str],
+    coverage: Optional[dict[str, tuple[str, str]]] = None,
+    schema_fields: Optional[set[str]] = None,
+    previous: Optional[dict[str, Any]] = None,
+    previous_body: str = "",
+) -> str:
+    """Lead paragraph: new API this check, then routes we could still wrap."""
+    change_reasons, _standing = split_reasons(reasons)
+    current = current_drift_lines(snap)
+    delta = drift_line_delta(
+        previous_drift_lines(previous_body) if previous_body else None,
+        current,
+    )
+    lines = ["### API support", "", _support_verdict(snap, previous, change_reasons, delta), ""]
+    if delta is not None and delta[0]:
+        lines.extend(
+            [
+                "#### Added since the last snapshot",
+                "",
+                "```",
+                _fenced_lines(delta[0]),
+                "```",
+                "",
+            ]
+        )
+    if delta is not None and delta[1]:
+        lines.extend(
+            [
+                "#### Removed since the last snapshot",
+                "",
+                "```",
+                _fenced_lines(delta[1]),
+                "```",
+                "",
+            ]
+        )
+    lines.append("Standing gap (the full drift, not only lines added this check):")
+    lines.append("")
+    lines.extend(_route_support_lines(snap, coverage))
+    lines.append("")
+    lines.extend(_missing_attribute_lines(current, schema_fields))
+    return "\n".join(lines)
+
+
 def encode_state(snap: ChannelSnapshot, checked_at: str = "") -> str:
     payload = {
         "stable": snap.stable,
@@ -391,6 +830,7 @@ def encode_state(snap: ChannelSnapshot, checked_at: str = "") -> str:
         "tip_contract_diff_count": snap.tip_contract_diff_count,
         "preview": snap.preview,
         "preview_contract_diff_count": snap.preview_contract_diff_count,
+        "api_line_fingerprint": api_fingerprint(current_drift_lines(snap)),
     }
     if checked_at:
         payload["checked_at"] = checked_at
@@ -407,7 +847,15 @@ def decode_state(body: str) -> Optional[dict[str, Any]]:
         return None
 
 
-def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") -> str:
+def build_body(
+    snap: ChannelSnapshot,
+    reasons: list[str],
+    checked_at: str = "",
+    coverage: Optional[dict[str, tuple[str, str]]] = None,
+    schema_fields: Optional[set[str]] = None,
+    previous: Optional[dict[str, Any]] = None,
+    previous_body: str = "",
+) -> str:
     pin_v = snap.pin or "(unknown)"
     stable_v = snap.stable
     nightly_v = snap.nightly
@@ -427,7 +875,21 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
         tag = pre if pre.startswith("v") else f"v{pre}"
         extract_pre = f"make contract-extract VERSION={tag}"
 
-    reasons_md = "\n".join(f"- {r}" for r in reasons) if reasons else "- (no lag)"
+    change_reasons, standing_reasons = split_reasons(reasons)
+    if change_reasons:
+        changed_md = "\n".join(f"- {reason}" for reason in change_reasons)
+    elif previous is None:
+        changed_md = "- No earlier snapshot was compared."
+    else:
+        changed_md = (
+            "- Nothing. Channel versions and the API drift counts match "
+            "the last snapshot."
+        )
+    standing_md = (
+        "\n".join(f"- {reason}" for reason in standing_reasons)
+        if standing_reasons
+        else "- (no lag)"
+    )
     if not checked_at:
         checked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
@@ -435,16 +897,26 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
         f"**Last checked:** {checked_at}. The table is the latest status."
     )
     replace_note = (
-        "A change in a channel version, a GitHub release, or an API drift "
-        "count closes this issue and opens a new one. That new issue is "
-        "the fresh status. An unchanged snapshot only rewrites "
-        "**Last checked**. Do not add status comments."
+        "A change in a channel version, a GitHub release, an API drift "
+        "count, or the API drift lines closes this issue and opens a new "
+        "one. That new issue is the fresh status. An unchanged snapshot "
+        "only rewrites **Last checked**. Do not add status comments."
+    )
+    api_section = render_api_support(
+        snap,
+        reasons,
+        coverage=coverage,
+        schema_fields=schema_fields,
+        previous=previous,
+        previous_body=previous_body,
     )
 
     tip_block = ""
     if tip_diff > 0 and snap.tip_contract_summary:
         tip_block = f"""
 ### Tip API drift vs pin ({tip_diff} change(s))
+
+Full standing gap versus the pinned contract. Lines added or removed this check are under API support above.
 
 ```
 {snap.tip_contract_summary}
@@ -455,9 +927,7 @@ def build_body(snap: ChannelSnapshot, reasons: list[str], checked_at: str = "") 
         preview_block = f"""
 ### Preview line API drift vs main ({preview_diff} change(s))
 
-Nightly Acc boots `coollabsio/coolify:preview`. This diff is the `next`
-branch extract against main. Response lines are wrapper-to-list breaks.
-Route lines are new or removed APIs.
+Full standing gap of `next` versus main. Nightly Acc boots `coollabsio/coolify:preview`. Response lines are wrapper-to-list breaks. Route lines are new or removed APIs. Lines added or removed this check are under API support above.
 
 ```
 {snap.preview_contract_summary}
@@ -483,6 +953,8 @@ Route lines are new or removed APIs.
 
 {status_line}
 
+{api_section}
+
 Automated check of Coolify CDN channels, GitHub releases, **source tip version**,
 and optional **tip contract API drift**. Goal: start provider work *before*
 stable ships.
@@ -501,9 +973,15 @@ stable ships.
 | **Tip contract API drift vs pin** | `{tip_diff}` change(s) |
 | **Preview contract API drift vs main** | `{preview_diff}` change(s) |
 
-### Why this fired
+### What changed this check
 
-{reasons_md}
+{changed_md}
+
+### Still behind the pin
+
+These gaps are why the issue stays open. They do not mean the official release moved this check, and they do not mean a new route appeared this hour.
+
+{standing_md}
 
 ### What this means
 
@@ -547,6 +1025,9 @@ def decide(
     snap: ChannelSnapshot,
     previous: Optional[dict[str, Any]] = None,
     existing_title: str = "",
+    previous_body: str = "",
+    coverage: Optional[dict[str, tuple[str, str]]] = None,
+    schema_fields: Optional[set[str]] = None,
 ) -> Decision:
     reasons: list[str] = []
     pin = snap.pin
@@ -658,6 +1139,22 @@ def decide(
                 "Preview API drift count changed: "
                 f"{prev_preview_diff} → {snap.preview_contract_diff_count}."
             )
+        current_lines = current_drift_lines(snap)
+        delta = drift_line_delta(
+            previous_drift_lines(previous_body) if previous_body else None,
+            current_lines,
+        )
+        prev_fp = str(previous.get("api_line_fingerprint") or "")
+        cur_fp = api_fingerprint(current_lines)
+        if delta is not None and (delta[0] or delta[1]):
+            channels_changed = True
+            reasons.append(
+                "API drift lines changed: "
+                f"{len(delta[0])} added, {len(delta[1])} removed."
+            )
+        elif prev_fp and prev_fp != cur_fp:
+            channels_changed = True
+            reasons.append("API drift line fingerprint changed.")
 
     needs_support_work = (
         pin_behind_nightly
@@ -723,7 +1220,14 @@ def decide(
             seen.add(r)
             uniq_reasons.append(r)
 
-    body = build_body(snap, uniq_reasons)
+    body = build_body(
+        snap,
+        uniq_reasons,
+        coverage=coverage,
+        schema_fields=schema_fields,
+        previous=previous,
+        previous_body=previous_body,
+    )
     return Decision(
         action=action,
         reasons=uniq_reasons,
@@ -1047,7 +1551,11 @@ def fetch_errors_block_apply(fetch_errors: list[str]) -> bool:
     return bool(fetch_errors)
 
 
-def apply_decision(decision: Decision) -> int:
+def apply_decision(
+    decision: Decision,
+    coverage: Optional[dict[str, tuple[str, str]]] = None,
+    schema_fields: Optional[set[str]] = None,
+) -> int:
     """Create, update, replace, or close the GitHub issue. Returns 0 unless gh fails hard."""
     ensure_labels()
     existing = find_open_channel_issue()
@@ -1111,11 +1619,15 @@ def apply_decision(decision: Decision) -> int:
 
     number = str(existing["number"])
     force_replace = decision.action == "replace"
-    prev = decode_state(existing.get("body") or "")
+    old_body = existing.get("body") or ""
+    prev = decode_state(old_body)
     decision = decide(
         decision.snapshot,
         previous=prev,
         existing_title=existing.get("title") or "",
+        previous_body=old_body,
+        coverage=coverage,
+        schema_fields=schema_fields,
     )
     if force_replace and decision.action != "none":
         decision.action = "replace"
@@ -1388,18 +1900,36 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.previous_state_json and args.previous_state_json.exists():
         previous = json.loads(args.previous_state_json.read_text())
 
+    coverage: Optional[dict[str, tuple[str, str]]] = None
+    coverage_path = Path("API_COVERAGE.md")
+    if coverage_path.exists():
+        try:
+            coverage = parse_coverage_index(coverage_path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            print(f"WARNING: could not read {coverage_path}: {exc}", file=sys.stderr)
+    schema_fields = load_schema_fields(Path(".")) or None
+
     existing_title = ""
+    previous_body = ""
     if args.apply:
         try:
             issue = find_open_channel_issue()
             if issue:
+                previous_body = issue.get("body") or ""
                 if previous is None:
-                    previous = decode_state(issue.get("body") or "")
+                    previous = decode_state(previous_body)
                 existing_title = issue.get("title") or ""
         except (subprocess.CalledProcessError, FileNotFoundError):
             existing_title = ""
 
-    decision = decide(snap, previous=previous, existing_title=existing_title)
+    decision = decide(
+        snap,
+        previous=previous,
+        existing_title=existing_title,
+        previous_body=previous_body,
+        coverage=coverage,
+        schema_fields=schema_fields,
+    )
     if args.force_replace and existing_title and decision.action != "none":
         decision.action = "replace"
 
@@ -1429,7 +1959,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 2
 
     if args.apply:
-        return apply_decision(decision)
+        return apply_decision(decision, coverage=coverage, schema_fields=schema_fields)
 
     if (
         decision.pin_behind_nightly

@@ -81,6 +81,10 @@ var registryExtrasNotInContract = map[string]bool{
 	"GET /applications/{uuid}/storages/{storage_uuid}/backups/executions": true,
 	"GET /databases/{uuid}/storages/{storage_uuid}/backups/executions":    true,
 	"GET /services/{uuid}/storages/{storage_uuid}/backups/executions":     true,
+	// Coolify >= 4.8 show. GetVolumeBackup calls it. Absent from the v4.6.0 pin.
+	"GET /applications/{uuid}/storages/{storage_uuid}/backups": true,
+	"GET /databases/{uuid}/storages/{storage_uuid}/backups":    true,
+	"GET /services/{uuid}/storages/{storage_uuid}/backups":     true,
 }
 
 // coveredEndpoints returns the provider's route coverage registry.
@@ -166,6 +170,7 @@ func coveredEndpoints() map[string]coverageStatus {
 		"PATCH /applications/{uuid}/storages":                                 covered("coolify_storage", "v0.2.0"),
 		"DELETE /applications/{uuid}/storages/{storage_uuid}":                 covered("coolify_storage", "v0.2.0"),
 		"GET /applications/{uuid}/storages/{storage_uuid}/backups/executions": covered("data.coolify_storage_backup_executions", "v0.2.0"),
+		"GET /applications/{uuid}/storages/{storage_uuid}/backups":            covered("coolify_storage_backup", "v0.1.37"),
 		"PUT /applications/{uuid}/storages/{storage_uuid}/backups":            covered("coolify_storage_backup", "v0.1.9"),
 		"DELETE /applications/{uuid}/storages/{storage_uuid}/backups":         covered("coolify_storage_backup", "v0.1.9"),
 		"PATCH /applications/{uuid}/envs/bulk":                                covered("client.BulkUpdateEnvVars", "v0.2.0"),
@@ -237,6 +242,7 @@ func coveredEndpoints() map[string]coverageStatus {
 		"PATCH /databases/{uuid}/storages":                                 covered("coolify_storage", "v0.2.0"),
 		"DELETE /databases/{uuid}/storages/{storage_uuid}":                 covered("coolify_storage", "v0.2.0"),
 		"GET /databases/{uuid}/storages/{storage_uuid}/backups/executions": covered("data.coolify_storage_backup_executions", "v0.2.0"),
+		"GET /databases/{uuid}/storages/{storage_uuid}/backups":            covered("coolify_storage_backup", "v0.1.37"),
 		"PUT /databases/{uuid}/storages/{storage_uuid}/backups":            covered("coolify_storage_backup", "v0.1.9"),
 		"DELETE /databases/{uuid}/storages/{storage_uuid}/backups":         covered("coolify_storage_backup", "v0.1.9"),
 		"GET /databases/{uuid}/backups/{scheduled_backup_uuid}/executions": covered("data.coolify_backup_executions", "v0.2.0"),
@@ -271,6 +277,7 @@ func coveredEndpoints() map[string]coverageStatus {
 		"PATCH /services/{uuid}/storages":                                      covered("coolify_storage", "v0.2.0"),
 		"DELETE /services/{uuid}/storages/{storage_uuid}":                      covered("coolify_storage", "v0.2.0"),
 		"GET /services/{uuid}/storages/{storage_uuid}/backups/executions":      covered("data.coolify_storage_backup_executions", "v0.2.0"),
+		"GET /services/{uuid}/storages/{storage_uuid}/backups":                 covered("coolify_storage_backup", "v0.1.37"),
 		"PUT /services/{uuid}/storages/{storage_uuid}/backups":                 covered("coolify_storage_backup", "v0.1.9"),
 		"DELETE /services/{uuid}/storages/{storage_uuid}/backups":              covered("coolify_storage_backup", "v0.1.9"),
 		"PATCH /services/{uuid}/envs/bulk":                                     covered("client.BulkUpdateEnvVars", "v0.2.0"),
