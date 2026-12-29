@@ -110,8 +110,8 @@ func assertResolvedPlaceholderMatchesPlan(t *testing.T, planFlag bool) {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodPatch:
+		switch r.Method {
+		case http.MethodPatch:
 			raw, _ := io.ReadAll(r.Body)
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &fields); err != nil {
@@ -130,10 +130,10 @@ func assertResolvedPlaceholderMatchesPlan(t *testing.T, planFlag bool) {
 			}
 			copied := *api
 			_ = json.NewEncoder(w).Encode(&copied)
-		case r.Method == http.MethodGet:
+		case http.MethodGet:
 			copied := *api
 			_ = json.NewEncoder(w).Encode(&copied)
-		case r.Method == http.MethodPost:
+		case http.MethodPost:
 			t.Errorf("unexpected POST %s", r.URL.Path)
 			http.Error(w, `{"message":"unexpected"}`, http.StatusNotFound)
 		default:

@@ -72,26 +72,30 @@ func rejectRestorePreviousIPOnCreate(c *client.Client, v types.Bool) error {
 	return fmt.Errorf("restore_previous_ip runs on a server that already exists. Omit it on create, or set it to false, and set it to true on a later apply")
 }
 
+func restorePreviousIPPlanBlock(c *client.Client, plan, state *serverResourceModel) (string, string, bool) {
+	if plan.RestorePreviousIP.IsUnknown() || !restorePreviousIPEnabled(plan.RestorePreviousIP) {
+		return "", "", false
+	}
+	if err := restorePreviousIPVersionError(c); err != nil {
+		return "Coolify version cannot restore the previous IP", err.Error(), true
+	}
+	if state != nil {
+		return "", "", false
+	}
+	return "Cannot restore the previous IP during create",
+		"restore_previous_ip runs on a server that already exists. Omit it on create, or set it to false, and set it to true on a later apply.",
+		true
+}
+
 func planRestorePreviousIP(c *client.Client, plan, cfg *serverResourceModel, state *serverResourceModel, diags *diag.Diagnostics) {
 	if plan == nil {
 		return
 	}
-	if !plan.RestorePreviousIP.IsUnknown() && restorePreviousIPEnabled(plan.RestorePreviousIP) {
-		if err := restorePreviousIPVersionError(c); err != nil {
-			if diags != nil {
-				diags.AddError("Coolify version cannot restore the previous IP", err.Error())
-			}
-			return
+	if summary, detail, stop := restorePreviousIPPlanBlock(c, plan, state); stop {
+		if diags != nil {
+			diags.AddError(summary, detail)
 		}
-		if state == nil {
-			if diags != nil {
-				diags.AddError(
-					"Cannot restore the previous IP during create",
-					"restore_previous_ip runs on a server that already exists. Omit it on create, or set it to false, and set it to true on a later apply.",
-				)
-			}
-			return
-		}
+		return
 	}
 	if state == nil {
 		return
