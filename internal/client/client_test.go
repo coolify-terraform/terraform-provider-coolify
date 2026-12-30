@@ -2844,6 +2844,16 @@ func TestIsConflict(t *testing.T) {
 	assert.False(t, IsConflict(nil))
 }
 
+func TestIsServerError(t *testing.T) {
+	t.Parallel()
+	assert.True(t, IsServerError(&APIStatusError{Status: http.StatusInternalServerError, Message: "Server Error"}))
+	assert.True(t, IsServerError(fmt.Errorf("creating github app application: %w", &APIStatusError{Status: http.StatusInternalServerError})))
+	assert.False(t, IsServerError(&APIStatusError{Status: http.StatusBadRequest, Message: "Server Error"}))
+	assert.False(t, IsServerError(&NotFoundError{Message: "gone"}))
+	assert.False(t, IsServerError(io.EOF))
+	assert.False(t, IsServerError(nil))
+}
+
 func TestAPIMessageContains(t *testing.T) {
 	t.Parallel()
 	wrapped := fmt.Errorf("already stopped wrapper: %w", &APIStatusError{Status: http.StatusBadRequest, Message: "validation failed"})
@@ -5481,6 +5491,78 @@ func TestClient_CreateGitHubAppApplication(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ghapp-new", app.UUID)
 	assert.Equal(t, "my-ghapp", app.Name)
+}
+
+func TestClient_CreateGitHubAppApplication_Retries500ThenSucceeds(t *testing.T) {
+	t.Parallel()
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/api/v1/applications/private-github-app", r.URL.Path)
+		n := attempts.Add(1)
+		if n == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(Application{UUID: "ghapp-retry", Name: "ok"})
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	app, err := c.CreateGitHubAppApplication(context.Background(), CreateGitHubAppInput{
+		ProjectUUID:   "proj-1",
+		ServerUUID:    "srv-1",
+		GitHubAppUUID: "gh-1",
+		GitRepository: "org/repo",
+		GitBranch:     "main",
+		BuildPack:     "nixpacks",
+		PortsExposes:  "3000",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "ghapp-retry", app.UUID)
+	assert.Equal(t, int32(2), attempts.Load())
+}
+
+func TestClient_CreateGitHubAppApplication_500GivesUp(t *testing.T) {
+	t.Parallel()
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"message":"Server Error"}`))
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	_, err := c.CreateGitHubAppApplication(context.Background(), CreateGitHubAppInput{
+		ProjectUUID: "proj-1", ServerUUID: "srv-1", GitHubAppUUID: "gh-1",
+	})
+	require.Error(t, err)
+	assert.True(t, IsServerError(err))
+	assert.Contains(t, err.Error(), "GitHub App token mint")
+	assert.Equal(t, int32(githubAppCreate500Tries), attempts.Load())
+}
+
+func TestClient_CreateGitHubAppApplication_400NotRetried(t *testing.T) {
+	t.Parallel()
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"message":"Failed to generate Github App token."}`))
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-token")
+	_, err := c.CreateGitHubAppApplication(context.Background(), CreateGitHubAppInput{
+		ProjectUUID: "proj-1", ServerUUID: "srv-1", GitHubAppUUID: "gh-1",
+	})
+	require.Error(t, err)
+	assert.True(t, IsBadRequest(err))
+	assert.Equal(t, int32(1), attempts.Load())
 }
 
 func TestClient_GetApplicationLogs(t *testing.T) {

@@ -9,8 +9,19 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+)
+
+// githubAppCreate500Tries repeats POST /applications/private-github-app when
+// Coolify returns 500. Tag v4.1.2 generateGithubToken throws (clock skew,
+// GitHub 5xx, missing Date header) before Application::save, so a retry
+// does not create a second application. Later Coolify retries GitHub 5xx
+// inside that helper.
+const (
+	githubAppCreate500Tries   = 3
+	githubAppCreate500Backoff = 50 * time.Millisecond
 )
 
 type Application struct {
@@ -1132,15 +1143,38 @@ func (c *Client) CreateGiteaAppApplication(ctx context.Context, input CreateGite
 }
 
 func (c *Client) CreateGitHubAppApplication(ctx context.Context, input CreateGitHubAppInput) (*Application, error) {
-	return c.createApplicationWithDestRetry(
-		ctx,
-		"/api/v1/applications/private-github-app",
-		&input,
-		input.ServerUUID,
-		input.DestinationUUID,
-		func(dest string) { input.DestinationUUID = dest },
-		"creating github app application",
-	)
+	var last error
+	for attempt := 1; attempt <= githubAppCreate500Tries; attempt++ {
+		app, err := c.createApplicationWithDestRetry(
+			ctx,
+			"/api/v1/applications/private-github-app",
+			&input,
+			input.ServerUUID,
+			input.DestinationUUID,
+			func(dest string) { input.DestinationUUID = dest },
+			"creating github app application",
+		)
+		if err == nil {
+			return app, nil
+		}
+		last = err
+		if !IsServerError(err) || attempt == githubAppCreate500Tries {
+			if IsServerError(err) {
+				return nil, fmt.Errorf("%w: Coolify returned 500 before creating the application (GitHub App token mint on this instance)", err)
+			}
+			return nil, err
+		}
+		tflog.Warn(ctx, "retrying GitHub App application create after Coolify 500", map[string]interface{}{
+			"attempt": attempt,
+			"error":   err.Error(),
+		})
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("creating github app application: %w", ctx.Err())
+		case <-time.After(time.Duration(attempt) * githubAppCreate500Backoff):
+		}
+	}
+	return nil, last
 }
 
 // ApplicationLog represents a single log line from an application.

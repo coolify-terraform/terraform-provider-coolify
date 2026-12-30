@@ -108,7 +108,7 @@ runs:
           "$COOLIFY_ENDPOINT/api/v1/version")
         if [ "$HTTP_CODE" != "200" ]; then
           echo "::error::Coolify API health check failed (HTTP $HTTP_CODE)"
-          docker compose -f "$COOLIFY_DATA_DIR/source/docker-compose.yml" logs --tail=30
+          bash scripts/ci-coolify-boot.sh logs
           exit 1
         fi
         echo "Coolify API healthy (HTTP $HTTP_CODE)"
