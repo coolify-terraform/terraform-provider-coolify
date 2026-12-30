@@ -13,6 +13,7 @@
 #   wait-pull       Wait for pull-bg (or no-op if pull already finished)
 #   up              docker compose up -d --remove-orphans (no --pull/--force)
 #   wait-ready      Poll http://localhost:8000/register until 200/302
+#   logs            compose logs plus laravel.log (failure artifacts)
 #   prepare-pull-bg prepare + ssh + pull-bg (early job step after checkout)
 #
 # Env:
@@ -25,7 +26,7 @@ set -euo pipefail
 
 STEP="${1:-}"
 if [[ -z "$STEP" ]]; then
-  echo "usage: $0 <prepare|ssh|pull|pull-bg|wait-pull|up|wait-ready|prepare-pull-bg>" >&2
+  echo "usage: $0 <prepare|ssh|pull|pull-bg|wait-pull|up|wait-ready|logs|prepare-pull-bg>" >&2
   exit 2
 fi
 
@@ -255,8 +256,34 @@ step_wait_ready() {
     sleep 2
   done
   log "FAIL: Coolify not ready after $READY_TRIES attempts"
-  docker compose -f "$SOURCE_DIR/docker-compose.yml" logs --tail=50 || true
+  if [[ -d "$SOURCE_DIR" ]]; then
+    cd "$SOURCE_DIR"
+    compose logs --timestamps --tail=50 || true
+  fi
   exit 1
+}
+
+step_logs() {
+  log "PLAN: dump Coolify compose logs and laravel.log"
+  if [[ ! -d "$SOURCE_DIR" ]]; then
+    log "FAIL: $SOURCE_DIR missing"
+    return 1
+  fi
+  cd "$SOURCE_DIR"
+  if [[ ! -f docker-compose.yml ]]; then
+    log "FAIL: $SOURCE_DIR/docker-compose.yml missing"
+    return 1
+  fi
+  log "DO: docker compose logs"
+  compose logs --timestamps || true
+  log "DO: laravel.log"
+  cid="$(compose ps -q coolify 2>/dev/null || true)"
+  if [[ -n "$cid" ]]; then
+    docker exec "$cid" sh -c 'tail -n 400 /var/www/html/storage/logs/laravel.log 2>/dev/null || tail -n 400 storage/logs/laravel.log' || log "WAIT: laravel.log not readable"
+  else
+    log "WAIT: coolify container id empty"
+  fi
+  log "OK: logs dumped"
 }
 
 step_prepare_pull_bg() {
@@ -273,6 +300,7 @@ case "$STEP" in
   wait-pull) step_wait_pull ;;
   up) step_up ;;
   wait-ready) step_wait_ready ;;
+  logs) step_logs ;;
   prepare-pull-bg) step_prepare_pull_bg ;;
   *)
     echo "error: unknown step '$STEP'" >&2

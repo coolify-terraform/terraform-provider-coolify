@@ -72,6 +72,16 @@ class TestCICoolifyBoot(unittest.TestCase):
         self.assertNotIn("docker compose", prepare)
         self.assertNotIn("API_RATE_LIMIT", up)
 
+    def test_logs_step_uses_compose_helper_not_yml_only(self) -> None:
+        src = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("logs) step_logs ;;", src)
+        self.assertIn("step_logs()", src)
+        logs = src[src.index("step_logs()"): src.index("step_prepare_pull_bg()")]
+        self.assertIn("compose logs --timestamps", logs)
+        self.assertIn("laravel.log", logs)
+        self.assertNotIn('docker compose -f "$SOURCE_DIR/docker-compose.yml" logs', src)
+        self.assertIn("|logs|", src)
+
 
 if __name__ == "__main__":
     unittest.main()

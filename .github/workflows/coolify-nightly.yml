@@ -236,8 +236,7 @@ jobs:
       - name: Capture Coolify logs on failure
         if: failure()
         run: |
-          docker compose -f "$COOLIFY_DATA_DIR/source/docker-compose.yml" \
-            logs --timestamps > /tmp/coolify-logs.txt 2>&1 || true
+          bash scripts/ci-coolify-boot.sh logs > /tmp/coolify-logs.txt 2>&1 || true
       - name: Upload Coolify logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -374,8 +373,7 @@ jobs:
       - name: Capture Coolify logs on failure
         if: failure() && steps.need.outputs.run == 'true'
         run: |
-          docker compose -f "$COOLIFY_DATA_DIR/source/docker-compose.yml" \
-            logs --timestamps > /tmp/coolify-logs.txt 2>&1 || true
+          bash scripts/ci-coolify-boot.sh logs > /tmp/coolify-logs.txt 2>&1 || true
       - name: Upload Coolify logs
         if: failure() && steps.need.outputs.run == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -219,6 +219,9 @@ GitHub App application acceptance requires live `COOLIFY_GITHUB_APP_*`
 fixture variables because Coolify verifies repository access during
 `POST /applications/private-github-app`. The main affected test today is
 `internal/service/application.TestAccGitHubAppApplicationResource_CRUD`.
+Coolify 4.1.2 can return HTTP 500 on that POST when GitHub token mint
+throws (clock skew, GitHub 5xx) before the application is saved. The
+client retries that create on 500.
 
 **Important**: Running acceptance tests in parallel can overwhelm the
 Coolify API and cause false timeout failures. Serialize both packages and
