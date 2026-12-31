@@ -435,7 +435,7 @@ func testDeploymentImportMissing(t *testing.T, extra, version string, wantAction
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := http.Handler(mux)
+	var handler http.Handler
 	if version != "" {
 		handler = acctest.WithVersionEndpointVersion(mux, version)
 	} else {
