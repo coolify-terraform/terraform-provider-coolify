@@ -7,7 +7,7 @@ Priorities may shift based on community feedback and upstream Coolify API change
 
 The provider covers the core Coolify resource model:
 
-- 81 managed resources (projects, servers, applications, databases, services,
+- 82 managed resources (projects, servers, applications, databases, services,
   backups, environment variables, deployments, notification channels, S3 storage,
   GitLab Apps, tags, shared envs, server control-plane, Hostinger, InfluxDB,
   Coolify 4.8 actions, and more)
