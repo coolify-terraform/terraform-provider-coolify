@@ -36,6 +36,10 @@ func TestDirectoryMountPathSafe(t *testing.T) {
 		{path: "/data/./coolify/applications/" + app, want: "inside"},
 		{path: "/srv/../data/coolify/applications/" + app + "/secrets", want: "inside"},
 		{path: "/srv/acme//assets", want: "non-canonical"},
+		{path: " /srv/acme/assets", want: "non-canonical"},
+		{path: "/srv/acme/assets ", want: "non-canonical"},
+		{path: "\f/srv/acme/assets", want: "inside"},
+		{path: "\u00a0/srv/acme/assets", want: "inside"},
 		{path: "/..", want: "normalize error"},
 		{path: "/foo/../../etc", want: "normalize error"},
 	}
@@ -75,6 +79,12 @@ func TestDirectoryMountDeleteRefusal(t *testing.T) {
 	dot.FsPath = "/data/./coolify/applications/" + app
 	dots := base
 	dots.FsPath = "/srv/../data/coolify/applications/" + app + "/secrets"
+	padded := base
+	padded.FsPath = " /srv/acme/assets"
+	formFeed := base
+	formFeed.FsPath = "\f/srv/acme/assets"
+	nbsp := base
+	nbsp.FsPath = "\u00a0/srv/acme/assets"
 	for _, tc := range []struct {
 		name string
 		row  client.ApplicationFileStorage
@@ -87,6 +97,9 @@ func TestDirectoryMountDeleteRefusal(t *testing.T) {
 		{name: "double slash", row: doubleslash, want: "inside"},
 		{name: "dot segment", row: dot, want: "inside"},
 		{name: "dotdot", row: dots, want: "inside"},
+		{name: "leading space", row: padded, want: "non-canonical"},
+		{name: "leading form feed", row: formFeed, want: "inside"},
+		{name: "leading nbsp", row: nbsp, want: "inside"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := directoryMountDeleteRefusal(app, tc.row)
@@ -112,5 +125,11 @@ func TestSplitAPIMountPath(t *testing.T) {
 	}
 	if _, _, err := splitAPIMountPath("/app/assets:ro:ro"); err == nil {
 		t.Fatal("expected second :ro to fail")
+	}
+	if err := containerMountPathSafe("/app/assets "); err == nil {
+		t.Fatal("trailing space on mount_path was accepted")
+	}
+	if err := containerMountPathSafe("/app/assets"); err != nil {
+		t.Fatal(err)
 	}
 }

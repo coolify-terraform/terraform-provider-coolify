@@ -388,6 +388,8 @@ func TestDirectoryMountResource_RejectsUnsafePaths(t *testing.T) {
 		"/srv/../data/coolify/applications/" + app + "/secrets",
 		"/srv/./acme",
 		"/srv/../etc",
+		" /srv/acme/assets",
+		"/srv/acme/assets ",
 	}
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
@@ -399,6 +401,53 @@ func TestDirectoryMountResource_RejectsUnsafePaths(t *testing.T) {
 				Steps: []resource.TestStep{{
 					Config:      dirConfig(srv.URL, path, dirMount, nil, nil),
 					ExpectError: regexp.MustCompile(`Invalid directory mount path`),
+				}},
+			})
+			if api.postCount() != 0 || api.deleteCount() != 0 {
+				t.Fatalf("posts=%d deletes=%d", api.postCount(), api.deleteCount())
+			}
+		})
+	}
+}
+
+func TestDirectoryMountResource_RejectsPaddingCoolifyWouldRewrite(t *testing.T) {
+	t.Parallel()
+	// HCL literals, not Go %q. \f is not an HCL escape. \u000c is a form feed
+	// and \u00a0 is NBSP, bytes PHP trim() keeps and strings.TrimSpace drops.
+	cases := []struct {
+		name  string
+		fs    string
+		mount string
+		err   string
+	}{
+		{name: "leading space", fs: `" /srv/acme/assets"`, mount: `"/app/assets"`, err: `Invalid directory mount path`},
+		{name: "trailing space", fs: `"/srv/acme/assets "`, mount: `"/app/assets"`, err: `Invalid directory mount path`},
+		{name: "leading form feed", fs: `"\u000c/srv/acme/assets"`, mount: `"/app/assets"`, err: `Invalid directory mount path`},
+		{name: "leading nbsp", fs: `"\u00a0/srv/acme/assets"`, mount: `"/app/assets"`, err: `Invalid directory mount path`},
+		{name: "mount trailing space", fs: `"/srv/acme/assets"`, mount: `"/app/assets "`, err: `Invalid container mount path`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv, api := startMountAPI("4.4.0")
+			defer srv.Close()
+			cfg := fmt.Sprintf(`
+provider "coolify" {
+  endpoint = %q
+  token    = "test-token"
+}
+
+resource "coolify_directory_mount" "test" {
+  application_uuid = %q
+  fs_path          = %s
+  mount_path       = %s
+}
+`, srv.URL, dirAppUUID, tc.fs, tc.mount)
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					Config:      cfg,
+					ExpectError: regexp.MustCompile(tc.err),
 				}},
 			})
 			if api.postCount() != 0 || api.deleteCount() != 0 {
@@ -520,6 +569,9 @@ func TestDirectoryMountResource_DeleteRefusesLivePath(t *testing.T) {
 		{"name": "under workdir", "gets": 2, "row": fileRow("/data/coolify/applications/"+app+"/secrets", "/app/assets", true, false)},
 		{"name": "not directory", "gets": 1, "row": fileRow(dirFsPath, "/app/assets", false, false)},
 		{"name": "host file", "gets": 1, "row": fileRow(dirFsPath, "/app/assets", true, true)},
+		{"name": "leading space", "gets": 2, "row": fileRow(" /srv/acme/assets", "/app/assets", true, false)},
+		{"name": "leading form feed", "gets": 2, "row": fileRow("\f/srv/acme/assets", "/app/assets", true, false)},
+		{"name": "leading nbsp", "gets": 2, "row": fileRow("\u00a0/srv/acme/assets", "/app/assets", true, false)},
 	}
 	for _, tc := range rows {
 		t.Run(tc["name"].(string), func(t *testing.T) {

@@ -7,12 +7,19 @@ import (
 
 const applicationConfigRoot = "/data/coolify/applications"
 
-// directoryMountPathSafe reports whether fsPath is already the canonical path
-// Coolify would treat as outside this application's workdir. DELETE must not
-// run when this returns an error: normalizeUnixPath can turn a path that
-// looks outside into a path inside the workdir, and Coolify then rm -rf's it.
+// phpTrim is PHP trim() / Laravel Str::trim(): space, tab, LF, CR, NUL, and
+// vertical tab. It does not strip form feed or Unicode spaces such as NBSP.
+// strings.TrimSpace does, and that hides a byte Coolify keeps.
+func phpTrim(s string) string {
+	return strings.Trim(s, " \t\n\r\x00\v")
+}
+
+// directoryMountPathSafe reports whether fsPath is already the exact string
+// Coolify would store and treat as outside this application's workdir.
+// DELETE must not run when this returns an error. A path Coolify would
+// rewrite, including one TrimSpace would hide, is not safe to POST or DELETE.
 func directoryMountPathSafe(applicationUUID, fsPath string) error {
-	trimmed := strings.TrimSpace(fsPath)
+	trimmed := phpTrim(fsPath)
 	if trimmed == "" {
 		return fmt.Errorf("fs_path is empty")
 	}
@@ -31,8 +38,11 @@ func directoryMountPathSafe(applicationUUID, fsPath string) error {
 	if pathInside(normalized, workdir) {
 		return fmt.Errorf("normalized path %s is inside the application workdir", normalized)
 	}
-	if trimmed != normalized {
-		return fmt.Errorf("non-canonical fs_path %q normalizes to %s", trimmed, normalized)
+	// The configured or live bytes, not the PHP-trimmed form. resolveHostPath
+	// stores the normalized path. A leading form feed is not trimmed, so
+	// Coolify treats the value as relative and stores it inside the workdir.
+	if fsPath != normalized {
+		return fmt.Errorf("non-canonical fs_path %q normalizes to %s", fsPath, normalized)
 	}
 	return nil
 }
@@ -128,6 +138,11 @@ func rejectShellMetacharacters(path string) error {
 func containerMountPathSafe(path string) error {
 	if path == "" {
 		return fmt.Errorf("mount_path is empty")
+	}
+	// validateFileMountPath trims with PHP trim() before it stores the path.
+	// A trailing space would be rewritten and then fail apply.
+	if phpTrim(path) != path {
+		return fmt.Errorf("mount_path %q is not the path Coolify stores", path)
 	}
 	if !strings.HasPrefix(path, "/") {
 		return fmt.Errorf("mount_path must start with /")
