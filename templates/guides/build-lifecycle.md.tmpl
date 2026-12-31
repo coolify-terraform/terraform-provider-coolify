@@ -135,6 +135,8 @@ resource "coolify_deployment" "web" {
 }
 ```
 
+Coolify deletes the deployment row after 60 days. The resource stays in state, and another deploy requires a `triggers` change or a taint.
+
 ### Using `redeploy_on_update`
 
 Application resources have a `redeploy_on_update` attribute that

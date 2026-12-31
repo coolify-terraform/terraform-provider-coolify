@@ -301,6 +301,12 @@ removed the resource from Terraform state.
 - If the resource was intentionally deleted, remove it from your `.tf`
   file and run `terraform apply`
 
+`coolify_deployment` does not follow that fix. A missing row stays in
+state and logs WARN `"deployment record is gone, keeping state"`. Do not
+re-import it. Change `triggers` or taint the resource. Import leaves
+`triggers` null, so the next apply replaces the resource and POSTs deploy
+when `triggers` is set.
+
 ### Hetzner list data source: token not found
 
 ```

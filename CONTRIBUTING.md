@@ -194,7 +194,7 @@ and run `make ci`.
 - One file per resource/data source
 - Co-locate tests with implementation (`_test.go`)
 - Wrap all client errors with context: `fmt.Errorf("verb resource %s: %w", id, err)`
-- Handle 404 gracefully in Read (remove from state) and Delete (silently succeed)
+- Handle 404 gracefully in Read (remove from state) and Delete (silently succeed). Exception: `coolify_deployment` Read keeps state on HTTP 404 so a deleted deployment record does not cause another deploy.
 - Use `MarkdownDescription` on all schema attributes
 - Implement `ImportState` for all resources
 

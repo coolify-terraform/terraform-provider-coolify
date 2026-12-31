@@ -91,7 +91,10 @@ returned vs. what the provider expected.
 If `terraform plan` shows a resource needs to be created that already
 exists, the provider's Read method received a 404 from the API and
 removed it from state. Check `DEBUG` logs for
-`"resource not found, removing from state"`.
+`"resource not found, removing from state"`. `coolify_deployment` is the
+exception. A missing row stays in state. The log line is WARN
+`"deployment record is gone, keeping state"`. Another deploy is a
+`triggers` change or a taint, not an import.
 
 Common causes:
 - The resource was deleted outside Terraform (via Coolify UI)

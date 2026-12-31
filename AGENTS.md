@@ -123,7 +123,7 @@ mismatches, and zero validation rules when we compared it against the source.
 - One package per resource type under `internal/service/`
 - **Database packages use `res` and `model` as type names by convention.** All 6 database packages (redis, mongodb, mariadb, clickhouse, keydb, dragonfly) use these short names because each is in its own package, making the names unambiguous. Do not rename them to `redisResource`/`redisModel` etc. AI code scanners flag this as "too generic" on every cycle; it is a deliberate design choice.
 - Every resource implements `resource.ResourceWithImportState`
-- Handle 404 in Read (call `resp.State.RemoveResource`) and Delete (silently return)
+- Handle 404 in Read (call `resp.State.RemoveResource`) and Delete (silently return). Exception: `coolify_deployment` Read keeps state on HTTP 404. A missing deployment row is retention, not drift, and removing it would plan a new deploy.
 - Use `stringplanmodifier.RequiresReplace()` on immutable fields (project_uuid, server_uuid, environment_name)
 - Use `stringplanmodifier.UseStateForUnknown()` on computed fields (uuid, name)
 - Use `Optional: true, Computed: true` with `UseStateForUnknown()` on fields where the API returns a default value when the user omits them **and the provider does not declare a `Default`** (e.g., `databases_to_backup` defaults to `"postgres"` on the API side). `Optional` alone causes "inconsistent result after apply" because the framework sees an unexpected value on read-back.
