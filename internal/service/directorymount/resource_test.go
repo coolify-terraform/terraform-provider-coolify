@@ -12,6 +12,7 @@ import (
 
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -23,17 +24,24 @@ const (
 )
 
 type mountAPI struct {
-	mu                 sync.Mutex
-	version            string
-	badVersion         string
-	badLeft            int
-	posts              []map[string]any
-	patches            []map[string]any
-	deletes            []string
-	fileRows           []map[string]any
-	persistent         []map[string]any
-	freezeRows         bool
-	listStatus         int
+	mu         sync.Mutex
+	version    string
+	badVersion string
+	badLeft    int
+	posts      []map[string]any
+	patches    []map[string]any
+	deletes    []string
+	fileRows   []map[string]any
+	persistent []map[string]any
+	freezeRows bool
+	listStatus int
+	// listOKRemaining serves that many successful lists before listStatus.
+	// Plan refresh and Delete run in separate provider processes, so a
+	// Delete error is visible only after the plan refresh has succeeded.
+	listOKRemaining    int
+	postStatus         int
+	patchStatus        int
+	deleteStatus       int
 	badRows            []map[string]any
 	badGets            int
 	servedUnsafe       bool
@@ -53,6 +61,26 @@ func (a *mountAPI) serveBadRows(rows []map[string]any, gets int) {
 	a.mu.Lock()
 	a.badRows = rows
 	a.badGets = gets
+	a.mu.Unlock()
+}
+
+func (a *mountAPI) setListStatus(status int) {
+	a.mu.Lock()
+	a.listStatus = status
+	a.listOKRemaining = 0
+	a.mu.Unlock()
+}
+
+func (a *mountAPI) failListAfterOK(status, ok int) {
+	a.mu.Lock()
+	a.listStatus = status
+	a.listOKRemaining = ok
+	a.mu.Unlock()
+}
+
+func (a *mountAPI) setPatchStatus(status int) {
+	a.mu.Lock()
+	a.patchStatus = status
 	a.mu.Unlock()
 }
 
@@ -88,6 +116,15 @@ func (a *mountAPI) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
+	status := a.postStatus
+	if status == 0 {
+		status = http.StatusCreated
+	}
+	if status != http.StatusCreated {
+		a.mu.Unlock()
+		http.Error(w, `{"message":"create failed"}`, status)
+		return
+	}
 	a.posts = append(a.posts, body)
 	if !a.freezeRows {
 		a.fileRows = []map[string]any{postedFileRow(body)}
@@ -115,7 +152,16 @@ func (a *mountAPI) patch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
+	status := a.patchStatus
+	if status == 0 {
+		status = http.StatusOK
+	}
 	a.patches = append(a.patches, body)
+	if status != http.StatusOK {
+		a.mu.Unlock()
+		http.Error(w, `{"message":"patch failed"}`, status)
+		return
+	}
 	if !a.freezeRows && len(a.fileRows) > 0 {
 		if mount, ok := body["mount_path"]; ok {
 			a.fileRows[0]["mount_path"] = mount
@@ -132,6 +178,10 @@ func (a *mountAPI) patch(w http.ResponseWriter, r *http.Request) {
 func (a *mountAPI) list(w http.ResponseWriter, _ *http.Request) {
 	a.mu.Lock()
 	status := a.listStatus
+	if a.listOKRemaining > 0 {
+		a.listOKRemaining--
+		status = 0
+	}
 	rows := append([]map[string]any{}, a.fileRows...)
 	persistent := append([]map[string]any{}, a.persistent...)
 	if a.badGets > 0 {
@@ -142,8 +192,12 @@ func (a *mountAPI) list(w http.ResponseWriter, _ *http.Request) {
 		a.servedUnsafe = false
 	}
 	a.mu.Unlock()
-	if status == http.StatusNotFound {
-		http.Error(w, `{"message":"Application not found."}`, http.StatusNotFound)
+	if status != 0 && status != http.StatusOK {
+		msg := `{"message":"list failed"}`
+		if status == http.StatusNotFound {
+			msg = `{"message":"Application not found."}`
+		}
+		http.Error(w, msg, status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -155,6 +209,12 @@ func (a *mountAPI) list(w http.ResponseWriter, _ *http.Request) {
 
 func (a *mountAPI) del(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
+	status := a.deleteStatus
+	if status != 0 && status != http.StatusNoContent {
+		a.mu.Unlock()
+		http.Error(w, `{"message":"delete failed"}`, status)
+		return
+	}
 	a.deletes = append(a.deletes, r.PathValue("storage"))
 	if a.servedUnsafe {
 		a.deletedWhileUnsafe = true
@@ -538,10 +598,11 @@ func TestDirectoryMountResource_DeleteMissingRow(t *testing.T) {
 	t.Parallel()
 	srv, api := startMountAPI("4.4.0")
 	defer srv.Close()
+	cfg := dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
-			{Config: dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)},
+			{Config: cfg},
 			{
 				PreConfig: func() {
 					api.mu.Lock()
@@ -549,12 +610,198 @@ func TestDirectoryMountResource_DeleteMissingRow(t *testing.T) {
 					api.freezeRows = true
 					api.mu.Unlock()
 				},
+				Config:             cfg,
+				ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionCreate),
+					},
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionCreate),
+					},
+				},
+			},
+			{Config: acctest.ProviderBlockForURL(srv.URL)},
+		},
+	})
+	if api.postCount() != 2 {
+		t.Fatalf("posts = %d, want a second create after refresh dropped the missing row", api.postCount())
+	}
+	if api.deleteCount() != 0 {
+		t.Fatalf("deletes = %#v, want none", api.deletes)
+	}
+}
+
+func TestDirectoryMountResource_ReadParentNotFoundRecreates(t *testing.T) {
+	t.Parallel()
+	srv, api := startMountAPI("4.4.0")
+	defer srv.Close()
+	cfg := dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: cfg},
+			{
+				PreConfig:          func() { api.setListStatus(http.StatusNotFound) },
+				Config:             cfg,
+				ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionCreate),
+					},
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionCreate),
+					},
+				},
+			},
+		},
+	})
+	if api.postCount() != 2 {
+		t.Fatalf("posts = %d, want a second create after the parent 404", api.postCount())
+	}
+	if api.deleteCount() != 0 {
+		t.Fatalf("deletes = %#v, want none", api.deletes)
+	}
+}
+
+func TestDirectoryMountResource_ReadList500(t *testing.T) {
+	t.Parallel()
+	srv, api := startMountAPI("4.4.0")
+	defer srv.Close()
+	cfg := dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)
+	var deletesAtError int
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: cfg},
+			{
+				PreConfig:   func() { api.setListStatus(http.StatusInternalServerError) },
+				Config:      cfg,
+				ExpectError: regexp.MustCompile(`Error reading directory mount`),
+			},
+			{
+				PreConfig: func() {
+					deletesAtError = api.deleteCount()
+					api.setListStatus(0)
+				},
+				Config: cfg,
+			},
+		},
+	})
+	if deletesAtError != 0 {
+		t.Fatalf("deletes during list 500 read = %d", deletesAtError)
+	}
+}
+
+func TestDirectoryMountResource_DeleteList500(t *testing.T) {
+	t.Parallel()
+	srv, api := startMountAPI("4.4.0")
+	defer srv.Close()
+	var deletesAtError int
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)},
+			{
+				PreConfig:   func() { api.failListAfterOK(http.StatusInternalServerError, 1) },
+				Config:      acctest.ProviderBlockForURL(srv.URL),
+				ExpectError: regexp.MustCompile(`Error deleting directory mount`),
+			},
+			{
+				PreConfig: func() {
+					deletesAtError = api.deleteCount()
+					api.setListStatus(0)
+				},
 				Config: acctest.ProviderBlockForURL(srv.URL),
 			},
 		},
 	})
+	if deletesAtError != 0 {
+		t.Fatalf("deletes during list 500 destroy = %d", deletesAtError)
+	}
+}
+
+func TestDirectoryMountResource_DeleteParentNotFound(t *testing.T) {
+	t.Parallel()
+	srv, api := startMountAPI("4.4.0")
+	defer srv.Close()
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: dirConfig(srv.URL, dirFsPath, dirMount, nil, nil)},
+			{
+				PreConfig: func() { api.failListAfterOK(http.StatusNotFound, 1) },
+				Config:    acctest.ProviderBlockForURL(srv.URL),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionDestroy),
+					},
+				},
+			},
+		},
+	})
 	if api.deleteCount() != 0 {
-		t.Fatalf("deletes = %#v, want none", api.deletes)
+		t.Fatalf("deletes = %#v, want none when the parent list is 404", api.deletes)
+	}
+}
+
+func TestDirectoryMountResource_PreviewSuffixPatchError(t *testing.T) {
+	t.Parallel()
+	srv, api := startMountAPI("4.4.0")
+	defer srv.Close()
+	api.setPatchStatus(http.StatusInternalServerError)
+	cfg := dirConfig(srv.URL, dirFsPath, dirMount, nil, boolPtr(false))
+	var failedPatches int
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:             cfg,
+				ExpectNonEmptyPlan: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckResourceAttr(
+					"coolify_directory_mount.test", "is_preview_suffix_enabled", "false",
+				),
+			},
+			{
+				PreConfig: func() {
+					failedPatches = api.patchCount()
+					api.mu.Lock()
+					var preview any
+					if len(api.fileRows) > 0 {
+						preview = api.fileRows[0]["is_preview_suffix_enabled"]
+					}
+					api.mu.Unlock()
+					if preview != true {
+						t.Fatalf("API is_preview_suffix_enabled = %#v, want true after the failed update", preview)
+					}
+					api.setPatchStatus(0)
+				},
+				Config: cfg,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_directory_mount.test", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckResourceAttr(
+					"coolify_directory_mount.test", "is_preview_suffix_enabled", "false",
+				),
+			},
+		},
+	})
+	if failedPatches < 1 {
+		t.Fatal("create did not PATCH is_preview_suffix_enabled")
+	}
+	if api.patchCount() != failedPatches+1 {
+		t.Fatalf("patches = %d, want one retry after %d failed preview updates", api.patchCount(), failedPatches)
+	}
+	last := api.patchBody(api.patchCount() - 1)
+	if last["is_preview_suffix_enabled"] != false {
+		t.Fatalf("retry PATCH = %#v", last)
 	}
 }
 
