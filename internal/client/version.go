@@ -850,3 +850,111 @@ func IsVersionAtLeast(actual, minimum string) bool {
 	}
 	return aPat >= mPat
 }
+
+// SupportsApplicationDirectoryMount reports whether coolify_directory_mount
+// may call the application file-storage API.
+//
+// Empty, whitespace, 4.3.0, anything older than 4.4.0, unparseable strings,
+// and 4.4 release candidates are false. A later pre-release such as
+// 4.8.0-rc.1 and a main-channel 4.7.13.YYYYMMDD.N are true when the numeric
+// triple is at least 4.4.0.
+//
+// This does not call SupportsCoolify44Tip, supports44Tip, or IsVersionAtLeast.
+// Those return true for an empty version, for 4.3.0, or when parsing fails,
+// and IsVersionAtLeast treats 4.4.0-rc.1 as 4.4.0. A wrong allow would DELETE
+// on a build whose outside-path early return was not verified.
+func (c *Client) SupportsApplicationDirectoryMount() bool {
+	if c == nil || strings.TrimSpace(c.CoolifyVersion) == "" {
+		return false
+	}
+	ver := strings.TrimSpace(c.CoolifyVersion)
+	if versionStringLagsTip(ver) || versionIs44Prerelease(ver) {
+		return false
+	}
+	if release, ok := mainChannelRelease(ver); ok {
+		return directoryMountTripleAllowed(release)
+	}
+	return directoryMountTagAllowed(ver)
+}
+
+// directoryMountTripleAllowed parses major.minor.patch and compares it to 4.4.0.
+// A failed parse is false. It does not call IsVersionAtLeast.
+func directoryMountTripleAllowed(release string) bool {
+	parts := strings.Split(release, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	major, ok1 := atoiDigits(parts[0])
+	minor, ok2 := atoiDigits(parts[1])
+	patch, ok3 := atoiDigits(parts[2])
+	if !ok1 || !ok2 || !ok3 {
+		return false
+	}
+	return versionTripleAtLeast(major, minor, patch, 4, 4, 0)
+}
+
+// directoryMountTagAllowed parses an optional leading v, then major.minor
+// or major.minor.patch, with at most one hyphen suffix on the patch.
+// A missing patch is 0. Extra dots and non-integer components are false.
+func directoryMountTagAllowed(ver string) bool {
+	v := strings.TrimSpace(ver)
+	if v == "" {
+		return false
+	}
+	if v[0] == 'v' || v[0] == 'V' {
+		v = v[1:]
+	}
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return false
+	}
+	major, ok1 := atoiDigits(parts[0])
+	minor, ok2 := atoiDigits(parts[1])
+	if !ok1 || !ok2 {
+		return false
+	}
+	patch := 0
+	if len(parts) == 3 {
+		parsed, ok := directoryMountPatch(parts[2])
+		if !ok {
+			return false
+		}
+		patch = parsed
+	}
+	return versionTripleAtLeast(major, minor, patch, 4, 4, 0)
+}
+
+func directoryMountPatch(part string) (int, bool) {
+	if strings.Count(part, "-") > 1 {
+		return 0, false
+	}
+	num := part
+	if i := strings.IndexByte(part, '-'); i >= 0 {
+		if i == 0 || i == len(part)-1 {
+			return 0, false
+		}
+		num = part[:i]
+	}
+	return atoiDigits(num)
+}
+
+func atoiDigits(s string) (int, bool) {
+	if !digitsOnly(s) {
+		return 0, false
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func versionTripleAtLeast(major, minor, patch, wantMajor, wantMinor, wantPatch int) bool {
+	if major != wantMajor {
+		return major > wantMajor
+	}
+	if minor != wantMinor {
+		return minor > wantMinor
+	}
+	return patch >= wantPatch
+}

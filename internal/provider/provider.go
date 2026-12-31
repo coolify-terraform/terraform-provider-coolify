@@ -41,6 +41,7 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/deployment"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/destination"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/digitalocean"
+	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/directorymount"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/environment"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/environmentvariable"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/envsbulk"
@@ -330,6 +331,7 @@ func (p *coolifyProvider) Resources(_ context.Context) []func() resource.Resourc
 		backup.NewResource,                       // coolify_database_backup
 		deployment.NewResource,                   // coolify_deployment
 		destination.NewResource,                  // coolify_destination
+		directorymount.NewResource,               // coolify_directory_mount
 		environment.NewResource,                  // coolify_environment
 		environmentvariable.NewResource,          // coolify_environment_variable
 		envsbulk.NewResource,                     // coolify_envs_bulk
