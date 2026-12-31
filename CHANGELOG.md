@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.43](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.42...v0.1.43) (2026-12-31)
+
+
+### Features
+
+* add coolify_directory_mount for application host binds ([#1206](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1206)) ([51186ea](https://github.com/coolify-terraform/terraform-provider-coolify/commit/51186ea48aa2e2e47d757b5652c166decd867fec))
+* restore a server previous IP on coolify_server ([#1198](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1198)) ([f0d779c](https://github.com/coolify-terraform/terraform-provider-coolify/commit/f0d779c66c7f771bf5817ed6098f8f3515564fbe))
+
+
+### Bug Fixes
+
+* keep coolify_deployment state when the deployment row is gone ([#1205](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1205)) ([8d176f9](https://github.com/coolify-terraform/terraform-provider-coolify/commit/8d176f9bb61977ba0da3daa68de47bc3ef2e2f3e))
+* retry GitHub App application create on Coolify 500 ([#1202](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1202)) ([a72c524](https://github.com/coolify-terraform/terraform-provider-coolify/commit/a72c5246ac4a0056c288aea488dfe2e8f50a76e4)), refs [#1201](https://github.com/coolify-terraform/terraform-provider-coolify/issues/1201)
+
 ## [0.1.42](https://github.com/coolify-terraform/terraform-provider-coolify/compare/v0.1.41...v0.1.42) (2026-12-24)
 
 
