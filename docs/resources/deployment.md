@@ -3,12 +3,12 @@
 page_title: "coolify_deployment Resource - coolify"
 subcategory: ""
 description: |-
-  Triggers a Coolify application deployment (POST /api/v1/deploy?uuid=). Use this to bring up a newly created application in the same apply as the application resource. If Coolify already queued a deploy (instant_deploy = true), this resource adopts that deployment UUID instead of failing. Changing the triggers map forces a new deployment. Destroy cancels a queued or in-progress deployment (POST /deployments/{uuid}/cancel). A deployment that has already finished, failed, been cancelled, or skipped stays in Coolify and is only removed from Terraform state. Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (Undefined variable $application). Destroy still removes the resource from state.
+  Triggers a Coolify application deployment (POST /api/v1/deploy?uuid=). Use this to bring up a newly created application in the same apply as the application resource. If Coolify already queued a deploy (instant_deploy = true), this resource adopts that deployment UUID instead of failing. Changing the triggers map forces a new deployment. Destroy cancels a queued or in-progress deployment (POST /deployments/{uuid}/cancel). A deployment that has already finished, failed, been cancelled, or skipped stays in Coolify and is only removed from Terraform state. Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (Undefined variable $application). Destroy still removes the resource from state. Coolify deletes deployment rows after 60 days (cleanup:database, no --keep-days). A missing row stays in state and does not deploy again. Change triggers, or taint the resource, to deploy again.
 ---
 
 # coolify_deployment (Resource)
 
-Triggers a Coolify application deployment (`POST /api/v1/deploy?uuid=`). Use this to bring up a newly created application in the same apply as the application resource. If Coolify already queued a deploy (`instant_deploy = true`), this resource adopts that deployment UUID instead of failing. Changing the triggers map forces a new deployment. Destroy cancels a queued or in-progress deployment (`POST /deployments/{uuid}/cancel`). A deployment that has already finished, failed, been cancelled, or skipped stays in Coolify and is only removed from Terraform state. Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (`Undefined variable $application`). Destroy still removes the resource from state.
+Triggers a Coolify application deployment (`POST /api/v1/deploy?uuid=`). Use this to bring up a newly created application in the same apply as the application resource. If Coolify already queued a deploy (`instant_deploy = true`), this resource adopts that deployment UUID instead of failing. Changing the triggers map forces a new deployment. Destroy cancels a queued or in-progress deployment (`POST /deployments/{uuid}/cancel`). A deployment that has already finished, failed, been cancelled, or skipped stays in Coolify and is only removed from Terraform state. Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (`Undefined variable $application`). Destroy still removes the resource from state. Coolify deletes deployment rows after 60 days (`cleanup:database`, no `--keep-days`). A missing row stays in state and does not deploy again. Change `triggers`, or taint the resource, to deploy again.
 
 ## Example Usage
 
@@ -55,7 +55,7 @@ resource "coolify_deployment" "web_wait" {
 
 ### Read-Only
 
-- `status` (String) The current status of the deployment. Possible values: `queued`, `in_progress`, `finished`, `failed`, `cancelled-by-user`, `skipped`. The deployment may still be `in_progress` when `terraform apply` completes.
+- `status` (String) The current status of the deployment. Possible values: `queued`, `in_progress`, `finished`, `failed`, `cancelled-by-user`, `skipped`. The deployment may still be `in_progress` when `terraform apply` completes. After the row is gone, the attribute stays at the last value stored in state.
 - `uuid` (String) The UUID of the deployment.
 
 <a id="nestedatt--timeouts"></a>

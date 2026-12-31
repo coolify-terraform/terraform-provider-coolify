@@ -16,7 +16,10 @@ import (
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/acctest"
 	"github.com/coolify-terraform/terraform-provider-coolify/internal/service/deployment"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func TestMain(m *testing.M) {
@@ -296,8 +299,28 @@ resource "coolify_deployment" "test" {
 
 func TestDeploymentResource_Disappears(t *testing.T) {
 	t.Parallel()
+	testDeploymentMissingRowKeeps(t, "queued", "dep-disappear-uuid")
+}
+
+func TestDeploymentResource_MissingRowKeepsStatus(t *testing.T) {
+	t.Parallel()
+	// finished, failed, and in_progress are the statuses Create actually
+	// stores. error, cancelled-by-user, and skipped are included so a
+	// later allow-list in Read fails this test.
+	for _, status := range []string{"finished", "failed", "in_progress", "error", "cancelled-by-user", "skipped"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			testDeploymentMissingRowKeeps(t, status, "dep-keep-"+status)
+		})
+	}
+}
+
+// testDeploymentMissingRowKeeps creates a deployment, then makes every
+// later GET 404. The post-apply refresh plan must be a no-op that still
+// shows the created uuid and the status stored before the row disappeared.
+func testDeploymentMissingRowKeeps(t *testing.T, status, deploymentUUID string) {
+	t.Helper()
 	appUUID := "cccc0001-0001-4000-8000-000000000001"
-	deploymentUUID := "dep-disappear-uuid"
 
 	mu := sync.Mutex{}
 	deleted := false
@@ -318,9 +341,9 @@ func TestDeploymentResource_Disappears(t *testing.T) {
 		}
 		uuid := r.PathValue("uuid")
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"deployment_uuid": uuid,
-			"status":          "queued",
+			"status":          status,
 		})
 	})
 
@@ -343,17 +366,382 @@ resource "coolify_deployment" "test" {
 `, srv.URL, appUUID),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("coolify_deployment.test", "uuid", deploymentUUID),
-					func(s *terraform.State) error {
+					resource.TestCheckResourceAttr("coolify_deployment.test", "status", status),
+					func(*terraform.State) error {
 						mu.Lock()
 						deleted = true
 						mu.Unlock()
 						return nil
 					},
 				),
-				ExpectNonEmptyPlan: true,
+				ExpectNonEmptyPlan: false,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_deployment.test", plancheck.ResourceActionNoop),
+						plancheck.ExpectKnownValue("coolify_deployment.test", tfjsonpath.New("uuid"), knownvalue.StringExact(deploymentUUID)),
+						plancheck.ExpectKnownValue("coolify_deployment.test", tfjsonpath.New("status"), knownvalue.StringExact(status)),
+					},
+				},
 			},
 		},
 	})
+}
+
+func TestDeploymentResource_ImportMissingDoesNotDeploy(t *testing.T) {
+	t.Parallel()
+	// Import of a missing UUID must not POST. The next apply updates in
+	// place when neither triggers nor cancel_previous is set, and replaces
+	// (one POST) when either is set.
+	cases := []struct {
+		name       string
+		extra      string
+		version    string
+		wantAction plancheck.ResourceActionType
+		wantPosts  int32
+	}{
+		{name: "defaults", wantAction: plancheck.ResourceActionUpdate},
+		{name: "triggers", extra: "triggers = {\n    branch = \"main\"\n  }", wantAction: plancheck.ResourceActionReplace, wantPosts: 1},
+		{name: "cancel_previous", extra: "cancel_previous = \"queued\"", version: "4.7.1", wantAction: plancheck.ResourceActionReplace, wantPosts: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			testDeploymentImportMissing(t, tc.extra, tc.version, tc.wantAction, tc.wantPosts)
+		})
+	}
+}
+
+func testDeploymentImportMissing(t *testing.T, extra, version string, wantAction plancheck.ResourceActionType, wantPosts int32) {
+	t.Helper()
+	appUUID := "cccc0001-0001-4000-8000-000000000001"
+	importedUUID := "bbbb0001-0001-4000-8000-000000000001"
+	createdUUID := "bbbb0002-0002-4000-8000-000000000002"
+	var posts atomic.Int32
+	var cancels atomic.Int32
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/deploy", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeployQueryUUID(w, r, appUUID) {
+			return
+		}
+		posts.Add(1)
+		writeDeployQueued(w, appUUID, createdUUID)
+	})
+	mux.HandleFunc("GET /api/v1/deployments/{uuid}", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"Deployment not found."}`, http.StatusNotFound)
+	})
+	mux.HandleFunc("POST /api/v1/deployments/{uuid}/cancel", func(w http.ResponseWriter, _ *http.Request) {
+		cancels.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	var handler http.Handler
+	if version != "" {
+		handler = acctest.WithVersionEndpointVersion(mux, version)
+	} else {
+		handler = acctest.WithVersionEndpoint(mux)
+	}
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	body := "application_uuid = " + fmt.Sprintf("%q", appUUID)
+	if extra != "" {
+		body += "\n  " + extra
+	}
+	cfg := fmt.Sprintf(`
+provider "coolify" {
+  endpoint = %q
+  token    = "test-token"
+}
+
+resource "coolify_deployment" "test" {
+  %s
+}
+`, srv.URL, body)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:             cfg,
+				ResourceName:       "coolify_deployment.test",
+				ImportState:        true,
+				ImportStateId:      appUUID + ":" + importedUUID,
+				ImportStatePersist: true,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if posts.Load() != 0 {
+						return fmt.Errorf("import POSTed deploy %d times", posts.Load())
+					}
+					if len(states) != 1 {
+						return fmt.Errorf("imported states = %d", len(states))
+					}
+					got := states[0].Attributes
+					if got["application_uuid"] != appUUID {
+						return fmt.Errorf("application_uuid = %q", got["application_uuid"])
+					}
+					if got["uuid"] != importedUUID {
+						return fmt.Errorf("uuid = %q", got["uuid"])
+					}
+					if got["status"] != "" {
+						return fmt.Errorf("status = %q, want unset", got["status"])
+					}
+					return nil
+				},
+			},
+			{
+				Config:             cfg,
+				ExpectNonEmptyPlan: false,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_deployment.test", wantAction),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					func(*terraform.State) error {
+						if posts.Load() != wantPosts {
+							return fmt.Errorf("deploy POSTs = %d, want %d", posts.Load(), wantPosts)
+						}
+						if cancels.Load() != 0 {
+							return fmt.Errorf("cancel calls = %d, want 0", cancels.Load())
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+	if posts.Load() != wantPosts {
+		t.Fatalf("deploy POSTs = %d, want %d", posts.Load(), wantPosts)
+	}
+	if cancels.Load() != 0 {
+		t.Fatalf("cancel calls = %d, want 0", cancels.Load())
+	}
+}
+
+func TestDeploymentResource_ReplaceWhileMissingPosts(t *testing.T) {
+	t.Parallel()
+	appUUID := "cccc0001-0001-4000-8000-000000000001"
+	firstUUID := "dddd0001-0001-4000-8000-000000000001"
+	secondUUID := "dddd0002-0002-4000-8000-000000000002"
+	var posts atomic.Int32
+	var cancels atomic.Int32
+	var missingOld atomic.Bool
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/deploy", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeployQueryUUID(w, r, appUUID) {
+			return
+		}
+		n := posts.Add(1)
+		uuid := firstUUID
+		if n > 1 {
+			uuid = secondUUID
+		}
+		writeDeployQueued(w, appUUID, uuid)
+	})
+	mux.HandleFunc("GET /api/v1/deployments/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if missingOld.Load() && r.PathValue("uuid") == firstUUID {
+			http.Error(w, `{"message":"Deployment not found."}`, http.StatusNotFound)
+			return
+		}
+		// finished so the test harness destroy of the replacement does not
+		// cancel. The missing row is the first UUID, and that GET is 404.
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"deployment_uuid": r.PathValue("uuid"),
+			"status":          "finished",
+		})
+	})
+	mux.HandleFunc("POST /api/v1/deployments/{uuid}/cancel", func(w http.ResponseWriter, _ *http.Request) {
+		cancels.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+
+	config := func(version string) string {
+		return fmt.Sprintf(`
+provider "coolify" {
+  endpoint = %q
+  token    = "test-token"
+}
+
+resource "coolify_deployment" "test" {
+  application_uuid = %q
+  triggers = {
+    version = %q
+  }
+}
+`, srv.URL, appUUID, version)
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config("1"),
+				Check:  resource.TestCheckResourceAttr("coolify_deployment.test", "uuid", firstUUID),
+			},
+			{
+				PreConfig: func() { missingOld.Store(true) },
+				Config:    config("2"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("coolify_deployment.test", plancheck.ResourceActionReplace),
+					},
+				},
+				Check: resource.TestCheckResourceAttr("coolify_deployment.test", "uuid", secondUUID),
+			},
+		},
+	})
+	if posts.Load() != 2 {
+		t.Fatalf("deploy POSTs = %d, want 2", posts.Load())
+	}
+	if cancels.Load() != 0 {
+		t.Fatalf("cancel calls = %d, want 0", cancels.Load())
+	}
+}
+
+func TestDeploymentResource_DeleteWhileMissing(t *testing.T) {
+	t.Parallel()
+	appUUID := "cccc0001-0001-4000-8000-000000000001"
+	deploymentUUID := "eeee0001-0001-4000-8000-000000000001"
+	var posts atomic.Int32
+	var cancels atomic.Int32
+	var missingGets atomic.Int32
+	var missing atomic.Bool
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/deploy", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeployQueryUUID(w, r, appUUID) {
+			return
+		}
+		posts.Add(1)
+		writeDeployQueued(w, appUUID, deploymentUUID)
+	})
+	mux.HandleFunc("GET /api/v1/deployments/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		if missing.Load() {
+			missingGets.Add(1)
+			http.Error(w, `{"message":"Deployment not found."}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"deployment_uuid": r.PathValue("uuid"),
+			"status":          "queued",
+		})
+	})
+	mux.HandleFunc("POST /api/v1/deployments/{uuid}/cancel", func(w http.ResponseWriter, _ *http.Request) {
+		cancels.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+provider "coolify" {
+  endpoint = %q
+  token    = "test-token"
+}
+
+resource "coolify_deployment" "test" {
+  application_uuid = %q
+}
+`, srv.URL, appUUID),
+				Check: resource.TestCheckResourceAttr("coolify_deployment.test", "uuid", deploymentUUID),
+			},
+			{
+				PreConfig: func() { missing.Store(true) },
+				Config:    acctest.ProviderBlockForURL(srv.URL),
+			},
+		},
+	})
+	if posts.Load() != 1 {
+		t.Fatalf("deploy POSTs = %d, want 1", posts.Load())
+	}
+	if cancels.Load() != 0 {
+		t.Fatalf("cancel calls = %d, want 0", cancels.Load())
+	}
+	// Refresh keeps the object, then Delete GETs the missing row. One GET
+	// would mean RemoveResource dropped it before destroy.
+	if missingGets.Load() < 2 {
+		t.Fatalf("missing-row GETs = %d, want at least 2 (refresh and delete)", missingGets.Load())
+	}
+}
+
+func TestDeploymentResource_ReadServerError(t *testing.T) {
+	t.Parallel()
+	appUUID := "cccc0001-0001-4000-8000-000000000001"
+	deploymentUUID := "ffff0001-0001-4000-8000-000000000001"
+	var failReads atomic.Bool
+	var failedGets atomic.Int32
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/deploy", func(w http.ResponseWriter, r *http.Request) {
+		if !requireDeployQueryUUID(w, r, appUUID) {
+			return
+		}
+		writeDeployQueued(w, appUUID, deploymentUUID)
+	})
+	mux.HandleFunc("GET /api/v1/deployments/{uuid}", func(w http.ResponseWriter, r *http.Request) {
+		// One 500 followed by 200 is retried (RetryMax 3) and Read would
+		// store the later status. The refresh GET and its retries all
+		// return 500. A later GET (test-harness destroy) is 404 so destroy
+		// still succeeds.
+		if failReads.Load() {
+			n := failedGets.Add(1)
+			if n <= 4 {
+				http.Error(w, `{"error":"internal server error"}`, http.StatusInternalServerError)
+				return
+			}
+			http.Error(w, `{"message":"Deployment not found."}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"deployment_uuid": r.PathValue("uuid"),
+			"status":          "finished",
+		})
+	})
+
+	srv := httptest.NewServer(acctest.WithVersionEndpoint(mux))
+	defer srv.Close()
+
+	cfg := fmt.Sprintf(`
+provider "coolify" {
+  endpoint = %q
+  token    = "test-token"
+}
+
+resource "coolify_deployment" "test" {
+  application_uuid = %q
+}
+`, srv.URL, appUUID)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: acctest.TestProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				Check:  resource.TestCheckResourceAttr("coolify_deployment.test", "uuid", deploymentUUID),
+			},
+			{
+				PreConfig:   func() { failReads.Store(true) },
+				Config:      cfg,
+				ExpectError: regexp.MustCompile(`Error reading deployment`),
+			},
+		},
+	})
+	// Initial GET plus RetryMax 3. A single 500 would not reach this count.
+	if failedGets.Load() < 4 {
+		t.Fatalf("failed GETs = %d, want at least 4", failedGets.Load())
+	}
 }
 
 func TestDeploymentResource_CreateReadBackFailureDefaultsQueued(t *testing.T) {

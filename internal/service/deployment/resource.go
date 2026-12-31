@@ -66,7 +66,8 @@ func (r *deploymentResource) Schema(ctx context.Context, _ resource.SchemaReques
 			"Changing the triggers map forces a new deployment. " +
 			"Destroy cancels a queued or in-progress deployment (`POST /deployments/{uuid}/cancel`). " +
 			"A deployment that has already finished, failed, been cancelled, or skipped stays in Coolify and is only removed from Terraform state. " +
-			"Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (`Undefined variable $application`). Destroy still removes the resource from state.",
+			"Coolify 4.1.2 marks the deployment cancelled and then returns HTTP 500 (`Undefined variable $application`). Destroy still removes the resource from state. " +
+			"Coolify deletes deployment rows after 60 days (`cleanup:database`, no `--keep-days`). A missing row stays in state and does not deploy again. Change `triggers`, or taint the resource, to deploy again.",
 		Attributes: map[string]schema.Attribute{
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{Create: true}),
 			"application_uuid": schema.StringAttribute{
@@ -85,7 +86,7 @@ func (r *deploymentResource) Schema(ctx context.Context, _ resource.SchemaReques
 				},
 			},
 			"status": schema.StringAttribute{
-				MarkdownDescription: "The current status of the deployment. Possible values: `queued`, `in_progress`, `finished`, `failed`, `cancelled-by-user`, `skipped`. The deployment may still be `in_progress` when `terraform apply` completes.",
+				MarkdownDescription: "The current status of the deployment. Possible values: `queued`, `in_progress`, `finished`, `failed`, `cancelled-by-user`, `skipped`. The deployment may still be `in_progress` when `terraform apply` completes. After the row is gone, the attribute stays at the last value stored in state.",
 				Computed:            true,
 			},
 			"wait_for_completion": schema.BoolAttribute{
@@ -283,8 +284,14 @@ func (r *deploymentResource) Read(ctx context.Context, req resource.ReadRequest,
 	dep, err := r.client.GetDeployment(ctx, state.UUID.ValueString())
 	if err != nil {
 		if client.IsNotFound(err) {
-			tflog.Debug(ctx, "resource not found, removing from state", map[string]interface{}{"resource_type": "coolify_deployment", "uuid": state.UUID.ValueString()})
-			resp.State.RemoveResource(ctx)
+			// Coolify deletes application_deployment_queues rows after 60 days
+			// with no status filter. A missing row is retention, not drift.
+			// RemoveResource would plan a create and POST /deploy again.
+			tflog.Warn(ctx, "deployment record is gone, keeping state", map[string]interface{}{
+				"resource_type": "coolify_deployment",
+				"uuid":          state.UUID.ValueString(),
+				"status":        state.Status.ValueString(),
+			})
 			return
 		}
 		resp.Diagnostics.AddError("Error reading deployment", fmt.Sprintf("Could not read deployment %s: %s", state.UUID.ValueString(), err))
