@@ -29,7 +29,7 @@ Provision Coolify with Terraform. Manage applications, databases, servers, backu
 
 | Area | Coverage |
 |---|---|
-| Managed resources | 81 |
+| Managed resources | 82 |
 | Data sources | 96 |
 | Tests | 2220+ unit and acceptance tests |
 | Scenario examples | 18 ACME Corp setups |
@@ -140,6 +140,7 @@ For a working end-to-end setup, start with the [Quick Start](docs/guides/quickst
 | `coolify_database_backup` | Schedule automated database backups |
 | `coolify_scheduled_task` | Manage scheduled tasks on applications/services |
 | `coolify_storage` | Manage persistent storage volumes |
+| `coolify_directory_mount` | Bind an existing host directory into an application (Coolify >= 4.4.0, not a 4.4 release candidate) |
 | `coolify_storage_backup` | Schedule backups for storage volumes (Coolify >= v4.3.0; [coollabsio/coolify#10946](https://github.com/coollabsio/coolify/pull/10946)) |
 | `coolify_s3_storage` | Manage S3-compatible storage for backups (Coolify >= v4.3.0) |
 | `coolify_cloud_token` | Manage cloud provider tokens (Hetzner, DigitalOcean, Vultr) |

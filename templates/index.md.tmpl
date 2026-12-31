@@ -11,7 +11,7 @@ Define your entire [Coolify](https://coolify.io/) infrastructure as code. Deploy
 
 Coolify gives you a self-hosted PaaS with a great UI. This provider adds what the UI cannot: reproducible environments, pull-request-based infrastructure reviews, disaster recovery from state, and CI/CD integration. Whether you run a single VPS or manage Coolify for a team, Terraform turns your infrastructure into a reviewable, testable, git-tracked configuration.
 
-**81 resources, 96 data sources.** Route coverage is tracked against the Coolify source contract (not upstream OpenAPI).
+**82 resources, 96 data sources.** Route coverage is tracked against the Coolify source contract (not upstream OpenAPI).
 
 ## Requirements
 
@@ -78,7 +78,7 @@ export COOLIFY_HEADERS='{"Proxy-Authorization":"Bearer your-proxy-token"}'
 | Applications | `coolify_application`, `coolify_application_dockerfile`, `coolify_application_docker_image`, `coolify_application_private_git`, `coolify_application_github_app`, `coolify_application_gitea_app` |
 | Databases | `coolify_database_postgresql`, `coolify_database_mysql`, `coolify_database_mariadb`, `coolify_database_redis`, `coolify_database_mongodb`, `coolify_database_clickhouse`, `coolify_database_keydb`, `coolify_database_dragonfly` |
 | Services | `coolify_service`, `coolify_service_application` |
-| Operations | `coolify_environment_variable`, `coolify_envs_bulk`, `coolify_storage`, `coolify_scheduled_task`, `coolify_deployment`, `coolify_resource_action`, `coolify_database_backup`, `coolify_backup_execution`, `coolify_application_preview` |
+| Operations | `coolify_environment_variable`, `coolify_envs_bulk`, `coolify_storage`, `coolify_directory_mount`, `coolify_scheduled_task`, `coolify_deployment`, `coolify_resource_action`, `coolify_database_backup`, `coolify_backup_execution`, `coolify_application_preview` |
 | Validation | `coolify_server_validate`, `coolify_cloud_token_validate`, `coolify_s3_storage_validate`, `coolify_api_settings` |
 
 All stateful resources support `terraform import`. Action and validation resources
@@ -99,6 +99,7 @@ automatically, but they are worth knowing:
 | **Port override** | `coolify_application_dockerfile` | Coolify may return a different port than configured |
 | **Immutable fields omitted** | All databases, apps, services | `project_uuid`, `server_uuid`, `environment_name` not returned by GET |
 | **Storage name prefixing** | `coolify_storage` | Coolify prepends an internal resource UUID to the storage name |
+| **Directory mounts** | `coolify_directory_mount` | Directory mounts do not create or delete the host directory, and `read_only` is a `:ro` suffix |
 | **Base64 encoding required** | `coolify_application_dockerfile` | `dockerfile_location` must be base64-encoded despite the field name; use `base64encode()` |
 | **Application refresh can lag create** | All applications | Terraform fails with `Application created but refresh failed` if Coolify returns a UUID but the app is not yet readable through the API |
 | **Cloud token validation** | `coolify_cloud_token` | Coolify validates the token against the cloud provider's API on creation (cannot use placeholder values) |

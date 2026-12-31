@@ -249,6 +249,19 @@ default is `both`, and some version strings still 422 the key).
 An explicit `server_role` wins. Tag v4.3.23 and `v4.4-rc.1` still write
 `is_build_server`.
 
+### Requires Coolify >= 4.4.0 (not a 4.4 release candidate)
+
+`coolify_directory_mount` creates an application directory bind. Empty,
+`4.3.0`, older than 4.4.0, and unparseable version strings are refused.
+That is not `SupportsCoolify44Tip`, which treats an empty version and
+`4.3.0` as current enough. `4.4.0-rc.1` and `v4.4-rc.1` are refused.
+`4.8.0-rc.1` and a main-channel `4.7.13.YYYYMMDD.N` are allowed.
+
+The token needs `read` (refresh), `write` (create and update), and
+`deploy` or `root` (every accepted `fs_path` is outside the application
+directory). Destroy on Coolify >= 4.6.0 also needs `delete`. On 4.4.0
+through 4.5.3 the contract still gates that DELETE with `write`.
+
 ### Matrix (application write gates)
 
 | Attribute group | 4.1.x | 4.2.x | ≥ 4.3.0 | ≥ 4.4 tip |

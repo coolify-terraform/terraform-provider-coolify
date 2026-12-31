@@ -155,6 +155,7 @@ terraform import coolify_shared_environment_variable.srv server:<server-uuid>:<e
 
 # Persistent storage: type:parent_uuid:storage_uuid
 terraform import coolify_storage.data application:<app-uuid>:<storage-uuid>
+terraform import coolify_directory_mount.example application:<application_uuid>:<storage_uuid>
 terraform import coolify_storage.vol service:<svc-uuid>:<storage-uuid>
 terraform import coolify_storage.pgdata database:<db-uuid>:<storage-uuid>
 

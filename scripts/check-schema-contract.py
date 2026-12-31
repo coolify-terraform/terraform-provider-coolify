@@ -42,6 +42,7 @@ CREATE_SURFACES = (
     ("DatabasesController::create_database", "DatabasesController::update_by_uuid", ("internal/service/database/common.go",)),
     ("DestinationsController::create", "DestinationsController::update", ("internal/service/destination",)),
     ("CloudProviderTokensController::store", "CloudProviderTokensController::update", ("internal/service/cloudtoken",)),
+    ("ApplicationsController::create_storage", "ApplicationsController::update_storage", ("internal/service/directorymount",)),
 )
 REPLACE_TOKENS = (
     "RequiresReplace()",

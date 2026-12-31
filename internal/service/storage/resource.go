@@ -119,6 +119,7 @@ func (r *storageResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"host_path": schema.StringAttribute{
 				MarkdownDescription: "Not accepted by the Coolify storage API. Persistent volume create and update " +
 					"reject `host_path` with HTTP 422. Omit this attribute. Coolify creates a Docker volume. " +
+					"A host directory bind is `coolify_directory_mount` on Coolify >= 4.4.0. " +
 					"Data sources can still read a host path that was set in the Coolify UI.",
 				Optional: true,
 				Validators: []validator.String{

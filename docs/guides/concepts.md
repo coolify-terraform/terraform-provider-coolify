@@ -75,6 +75,7 @@ returns them on read.
 |----------|---------|
 | `coolify_environment_variable` | Inject config into apps, services, or databases |
 | `coolify_storage` | Persistent volume mount for apps, services, or databases |
+| `coolify_directory_mount` | Host directory bind for one application. Does not create or delete the directory |
 | `coolify_scheduled_task` | Cron-based task on apps or services |
 | `coolify_deployment` | Trigger a deploy (with force-redeploy via `triggers`) |
 | `coolify_resource_action` | Start, stop, or restart an application, database, or service |

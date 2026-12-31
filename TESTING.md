@@ -373,7 +373,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 ## Acceptance Test Coverage
 
-### Resources (81 total)
+### Resources (82 total)
 
 | Resource | Acc Test | Create | Update | Import | Notes |
 |----------|----------|--------|--------|--------|-------|
@@ -392,6 +392,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 | `coolify_scheduled_task` | Yes | Yes | Yes | Yes | Attached to dockerfile app |
 | `coolify_secret_manager_source` | Unit | Yes | Yes | Yes | Requires Coolify >= v4.6.0. Linking needs an integration token, and creating that token calls the remote secret manager, so acceptance is not run here |
 | `coolify_storage` | Yes | Yes | Yes | Yes | Attached to dockerfile app |
+| `coolify_directory_mount` | Yes | Yes | Yes | Yes | Application host directory bind. Requires Coolify >= 4.4.0, not a 4.4 release candidate. Skips when `SupportsApplicationDirectoryMount` is false |
 | `coolify_s3_storage` | Yes | Yes | Yes | Yes | Requires Coolify >= v4.3.0 |
 | `coolify_database_mysql` | Yes | Yes | Yes | Yes | Second DB type for coverage |
 | `coolify_application` | Yes | Yes | Yes | Yes | Public git with coollabsio/coolify-examples |
@@ -550,7 +551,7 @@ ImportStateVerifyIgnore: []string{"private_key", "postgres_password"},
 
 - **Resources**: 47/47 direct acceptance coverage
 - **Data Sources**: 45/45 direct acceptance coverage
-- **Total acceptance test functions**: 188
+- **Total acceptance test functions**: 189
 
 ### Primary-field update coverage
 
